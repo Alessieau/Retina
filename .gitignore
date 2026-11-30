@@ -1,0 +1,19 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.tmp
+
+# Local secrets & user data
+.env
+.env.*
+*.vault
+atlas-vault*
+settings.json
