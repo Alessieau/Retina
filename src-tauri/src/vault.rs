@@ -11,7 +11,8 @@ use std::sync::{Arc, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 use zeroize::{Zeroize, Zeroizing};
 
-const VAULT_MAGIC: &str = "RETINA_VAULT_V1";
+const VAULT_MAGIC: &str = "GATEWAY_VAULT_V1";
+const LEGACY_RETINA_VAULT_MAGIC: &str = "RETINA_VAULT_V1";
 const LEGACY_VAULT_MAGIC: &str = "ATLAS_VAULT_V1";
 const ARGON_MEM_KIB: u32 = 65_536; // 64 MiB memory-hard KDF
 const ARGON_ITERS: u32 = 3;
@@ -203,10 +204,15 @@ fn pick_unbiased(rng: &mut OsRng, slice: &[u8]) -> u8 {
 impl VaultState {
     pub fn new(app_data_dir: PathBuf) -> Self {
         let _ = fs::create_dir_all(&app_data_dir);
-        let file_path = app_data_dir.join("vault.retinav1");
-        let legacy_path = app_data_dir.join("vault.atlasv1");
-        if !file_path.exists() && legacy_path.exists() {
-            let _ = fs::rename(&legacy_path, &file_path);
+        let file_path = app_data_dir.join("vault.gatewayv1");
+        if !file_path.exists() {
+            for legacy_name in ["vault.retinav1", "vault.atlasv1"] {
+                let legacy_path = app_data_dir.join(legacy_name);
+                if legacy_path.exists() {
+                    let _ = fs::rename(&legacy_path, &file_path);
+                    break;
+                }
+            }
         }
 
         let cached_count = fs::read_to_string(&file_path)
@@ -300,7 +306,10 @@ impl VaultState {
             .map_err(|e| format!("Lecture coffre impossible: {e}"))?;
         let env: DiskVaultEnvelope = serde_json::from_str(&raw)
             .map_err(|_| "Format de coffre-fort invalide ou corrompu.".to_string())?;
-        if env.magic != VAULT_MAGIC && env.magic != LEGACY_VAULT_MAGIC {
+        if env.magic != VAULT_MAGIC
+            && env.magic != LEGACY_RETINA_VAULT_MAGIC
+            && env.magic != LEGACY_VAULT_MAGIC
+        {
             return Err("Signature du coffre-fort invalide.".to_string());
         }
 
@@ -532,7 +541,7 @@ impl VaultState {
         let json = serde_json::to_string_pretty(&envelope)
             .map_err(|e| format!("Encodage enveloppe échoué: {e}"))?;
 
-        let tmp_path = guard.file_path.with_extension("retinav1.tmp");
+        let tmp_path = guard.file_path.with_extension("gatewayv1.tmp");
         fs::write(&tmp_path, json).map_err(|e| format!("Écriture temporaire coffre: {e}"))?;
         fs::rename(&tmp_path, &guard.file_path)
             .map_err(|e| format!("Validation atomique coffre: {e}"))?;
@@ -547,7 +556,7 @@ mod tests {
     #[test]
     fn vault_argon2id_xchacha20_roundtrip_and_tamper_resistance() {
         let temp_dir = std::env::temp_dir().join(format!(
-            "retina_vault_test_{}",
+            "gateway_vault_test_{}",
             SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .unwrap()

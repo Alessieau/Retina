@@ -1,8 +1,8 @@
 [package]
-name = "retina-browser"
+name = "gateway-browser"
 version = "0.1.0"
-description = "Retina — Navigateur privé ultra-léger, DA Apple × Anthropic"
-authors = ["Retina"]
+description = "GATEWAY — Navigateur privé ultra-léger, DA Apple × Anthropic"
+authors = ["GATEWAY"]
 edition = "2021"
 
 [build-dependencies]

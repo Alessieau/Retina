@@ -21,7 +21,7 @@
 <div class="slime-stage">
   <svg class="svg-defs" aria-hidden="true">
     <defs>
-      <filter id="retina-slime-goo">
+      <filter id="gateway-slime-goo">
         <feGaussianBlur in="SourceGraphic" stdDeviation="10" result="blur" />
         <feColorMatrix
           in="blur"
@@ -133,7 +133,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    filter: url(#retina-slime-goo);
+    filter: url(#gateway-slime-goo);
   }
 
   .goo-core {

@@ -134,7 +134,7 @@ pub(crate) fn classify_process_role(
 ) -> (String, String) {
     if pid == root_pid {
         return (
-            "Hôte Retina (Cœur Rust, Coffre & DoH)".to_string(),
+            "Hôte GATEWAY (Cœur Rust, Coffre & DoH)".to_string(),
             "host".to_string(),
         );
     }
@@ -417,8 +417,8 @@ mod tests {
         assert_eq!(gpu_role, "Processus GPU");
         assert_eq!(gpu_cat, "gpu");
 
-        let (host_role, host_cat) = classify_process_role(100, 100, "retina-browser.exe", "");
-        assert!(host_role.contains("Retina"));
+        let (host_role, host_cat) = classify_process_role(100, 100, "gateway-browser.exe", "");
+        assert!(host_role.contains("GATEWAY"));
         assert_eq!(host_cat, "host");
     }
 }

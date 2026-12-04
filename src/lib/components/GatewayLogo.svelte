@@ -8,36 +8,36 @@
   } = $props();
 </script>
 
-<span class="retina-mark" class:framed style="--mark-size: {size}px" aria-hidden="true">
+<span class="gateway-mark" class:framed style="--mark-size: {size}px" aria-hidden="true">
   <svg width={size} height={size} viewBox="0 0 64 64" fill="none">
-    <!-- Minimalist architectural Retina iris & precision optical lens aperture -->
-    <circle
-      cx="32"
-      cy="32"
-      r="20.5"
+    <!-- Minimalist architectural GATEWAY portal arch + threshold line + accent nexus node -->
+    <path
+      d="M18 50V30C18 20.6 24.3 14.5 32 14.5C39.7 14.5 46 20.6 46 30V50"
       stroke="currentColor"
-      stroke-width="3.2"
-      stroke-opacity="0.92"
+      stroke-width="3.6"
+      stroke-linecap="round"
+      stroke-linejoin="round"
     />
     <path
-      d="M21 32C24 25.6 28.5 22.8 32 22.8C35.5 22.8 40 25.6 43 32"
+      d="M25.5 50V31.5C25.5 26.8 28.4 23.8 32 23.8C35.6 23.8 38.5 26.8 38.5 31.5V50"
       stroke="currentColor"
       stroke-width="2.6"
       stroke-linecap="round"
-    />
-    <path
-      d="M22.5 34.5C25.5 39.2 29 41.2 32 41.2C35 41.2 38.5 39.2 41.5 34.5"
-      stroke="currentColor"
-      stroke-width="2.4"
-      stroke-linecap="round"
       stroke-opacity="0.72"
     />
-    <circle cx="32" cy="32" r="4.2" fill="var(--accent)" />
+    <path
+      d="M14 50H50"
+      stroke="currentColor"
+      stroke-width="3.0"
+      stroke-linecap="round"
+      stroke-opacity="0.9"
+    />
+    <circle cx="32" cy="34.5" r="3.4" fill="var(--accent)" />
   </svg>
 </span>
 
 <style>
-  .retina-mark {
+  .gateway-mark {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -45,7 +45,7 @@
     flex-shrink: 0;
   }
 
-  .retina-mark.framed {
+  .gateway-mark.framed {
     width: calc(var(--mark-size) + 18px);
     height: calc(var(--mark-size) + 18px);
     border-radius: 18px;

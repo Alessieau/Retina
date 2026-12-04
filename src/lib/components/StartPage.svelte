@@ -12,7 +12,7 @@
   } from '../types';
   import { sound, type AmbientPreset } from '../audio';
   import { ipc } from '../ipc';
-  import RetinaLogo from './RetinaLogo.svelte';
+  import GatewayLogo from './GatewayLogo.svelte';
   import Icon from './Icon.svelte';
 
   let {
@@ -130,7 +130,7 @@
 
     let unlistenPcAudio: (() => void) | null = null;
     void ipc.setAudioLoopbackActive(true);
-    void listen<PcAudioSpectrum>('retina://pc-audio-spectrum', (ev) => {
+    void listen<PcAudioSpectrum>('gateway://pc-audio-spectrum', (ev) => {
       pcAudio = ev.payload;
       pcUpdatedAt = performance.now();
     }).then((fn) => {
@@ -205,9 +205,9 @@
       <!-- Clean Apple Emblem + Typography Hero -->
       <header class="hero-block animate-enter">
         <div class="hero-emblem">
-          <RetinaLogo size={38} framed={true} />
+          <GatewayLogo size={38} framed={true} />
         </div>
-        <h1 class="retina-title">Retina</h1>
+        <h1 class="gateway-title">GATEWAY</h1>
         <p class="hero-sub">Navigation privée isolée · Zéro trace locale</p>
       </header>
 
@@ -558,11 +558,11 @@
     transform: scale(1.06);
   }
 
-  .retina-title {
+  .gateway-title {
     font-family: var(--font-display);
-    font-size: 38px;
-    font-weight: 600;
-    letter-spacing: -0.04em;
+    font-size: 34px;
+    font-weight: 650;
+    letter-spacing: 0.04em;
     line-height: 1;
     color: var(--text-primary);
     text-shadow: 0 2px 18px rgba(255, 255, 255, 0.25);

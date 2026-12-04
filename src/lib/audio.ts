@@ -2,7 +2,7 @@
 
 export type AmbientPreset = 'off' | 'rain' | 'ocean';
 
-class RetinaSoundEngine {
+class GatewaySoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private analyser: AnalyserNode | null = null;
@@ -353,4 +353,4 @@ class RetinaSoundEngine {
   }
 }
 
-export const sound = new RetinaSoundEngine();
+export const sound = new GatewaySoundEngine();

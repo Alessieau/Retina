@@ -35,14 +35,14 @@
     {
       id: 'home-1',
       title: 'Page de démarrage',
-      url: 'retina://start',
+      url: 'gateway://start',
       isInternal: true,
       internalRoute: 'start',
       sleeping: false,
       loading: false,
       blockedCount: 0,
       lastActiveAt: Date.now(),
-      faviconText: 'R',
+      faviconText: 'G',
       accentHue: 200,
       canGoBack: false,
       canGoForward: false,
@@ -278,7 +278,7 @@
       soundEnabled: settings.soundEnabled,
       soundVolume: settings.soundVolume,
     };
-    void emit('retina://drawer-state', payload);
+    void emit('gateway://drawer-state', payload);
   });
 
   function handleChromeMouseDown(e: MouseEvent) {
@@ -469,8 +469,8 @@
 
   function resolveUserInputToUrl(input: string): string {
     const raw = input.trim();
-    if (!raw) return 'retina://start';
-    if (raw.startsWith('retina://')) return raw;
+    if (!raw) return 'gateway://start';
+    if (raw.startsWith('gateway://')) return raw;
     if (/^https?:\/\//i.test(raw)) return raw;
     if (!raw.includes(' ') && (raw.includes('.') || raw.startsWith('localhost'))) {
       return `https://${raw}`;
@@ -560,8 +560,8 @@
   async function navigateCurrentOrUrl(rawInput: string) {
     const resolved = resolveUserInputToUrl(rawInput);
 
-    if (resolved.startsWith('retina://')) {
-      const route = resolved.replace('retina://', '') as InternalRoute;
+    if (resolved.startsWith('gateway://')) {
+      const route = resolved.replace('gateway://', '') as InternalRoute;
       openInternalRoute(route);
       return;
     }
@@ -605,18 +605,18 @@
 
   function createNewTab(initialUrl?: string) {
     const id = `t_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-    const isWeb = Boolean(initialUrl && !initialUrl.startsWith('retina://'));
+    const isWeb = Boolean(initialUrl && !initialUrl.startsWith('gateway://'));
     const newTab: BrowserTab = {
       id,
       title: isWeb ? hostTitleFromUrl(initialUrl!) : 'Page de démarrage',
-      url: initialUrl || 'retina://start',
+      url: initialUrl || 'gateway://start',
       isInternal: !isWeb,
       internalRoute: isWeb ? undefined : 'start',
       sleeping: false,
       loading: isWeb,
       blockedCount: 0,
       lastActiveAt: Date.now(),
-      faviconText: isWeb ? hostFaviconText(initialUrl!) : 'R',
+      faviconText: isWeb ? hostFaviconText(initialUrl!) : 'G',
       accentHue: 200,
       canGoBack: false,
       canGoForward: false,
@@ -658,9 +658,9 @@
 
     if (cur && cur.isInternal) {
       cur.internalRoute = route;
-      cur.url = `retina://${route}`;
+      cur.url = `gateway://${route}`;
       cur.title = labelMap[route];
-      cur.faviconText = route === 'vault' ? 'C' : route === 'shield' ? 'B' : route === 'network' ? 'T' : 'R';
+      cur.faviconText = route === 'vault' ? 'C' : route === 'shield' ? 'B' : route === 'network' ? 'T' : 'G';
       omnibarValue = formatDisplayUrl(cur);
       void ipc.hideAllWebviews();
       return;
@@ -672,7 +672,7 @@
       {
         id,
         title: labelMap[route],
-        url: `retina://${route}`,
+        url: `gateway://${route}`,
         isInternal: true,
         internalRoute: route,
         sleeping: false,
@@ -730,14 +730,14 @@
       const fresh: BrowserTab = {
         id: `home_${Date.now().toString(36)}`,
         title: 'Page de démarrage',
-        url: 'retina://start',
+        url: 'gateway://start',
         isInternal: true,
         internalRoute: 'start',
         sleeping: false,
         loading: false,
         blockedCount: 0,
         lastActiveAt: Date.now(),
-        faviconText: 'R',
+        faviconText: 'G',
         accentHue: 200,
         canGoBack: false,
         canGoForward: false,
@@ -762,14 +762,14 @@
     const fresh: BrowserTab = {
       id: `home_${Date.now().toString(36)}`,
       title: 'Session effacée',
-      url: 'retina://start',
+      url: 'gateway://start',
       isInternal: true,
       internalRoute: 'start',
       sleeping: false,
       loading: false,
       blockedCount: 0,
       lastActiveAt: Date.now(),
-      faviconText: 'R',
+      faviconText: 'G',
       accentHue: 200,
       canGoBack: false,
       canGoForward: false,
@@ -875,7 +875,7 @@
       }
       if (target?.closest('button, [role="button"], .bento-card, .tab-row, .bubble-tab, .fav-btn')) {
         const bloom = document.createElement('span');
-        bloom.className = 'retina-leftclick-bloom';
+        bloom.className = 'gateway-leftclick-bloom';
         bloom.style.left = `${e.clientX}px`;
         bloom.style.top = `${e.clientY}px`;
         document.body.appendChild(bloom);
@@ -888,7 +888,7 @@
     window.addEventListener('pointerdown', onPointerDown, true);
 
     const unlisteners: Array<() => void> = [];
-    void listen<{ tabId: string; title: string }>('retina://tab-title', (ev) => {
+    void listen<{ tabId: string; title: string }>('gateway://tab-title', (ev) => {
       const t = tabs.find((x) => x.id === ev.payload.tabId);
       if (t && ev.payload.title) {
         t.title = ev.payload.title;
@@ -901,7 +901,7 @@
       event: string;
       canGoBack: boolean;
       canGoForward: boolean;
-    }>('retina://tab-load', (ev) => {
+    }>('gateway://tab-load', (ev) => {
       const t = tabs.find((x) => x.id === ev.payload.tabId);
       if (!t) return;
       t.url = ev.payload.url;
@@ -920,7 +920,7 @@
     }).then((u) => unlisteners.push(u));
 
     void listen<{ tabId: string; url: string; canGoBack: boolean; canGoForward: boolean }>(
-      'retina://tab-source',
+      'gateway://tab-source',
       (ev) => {
         const t = tabs.find((x) => x.id === ev.payload.tabId);
         if (!t) return;
@@ -933,21 +933,21 @@
       },
     ).then((u) => unlisteners.push(u));
 
-    void listen<string>('retina://tab-blocked', (ev) => {
+    void listen<string>('gateway://tab-blocked', (ev) => {
       const t = tabs.find((x) => x.id === ev.payload);
       if (t) t.blockedCount += 1;
       adblock.totalBlocked += 1;
     }).then((u) => unlisteners.push(u));
 
-    void listen<{ url: string }>('retina://new-tab-request', (ev) => {
+    void listen<{ url: string }>('gateway://new-tab-request', (ev) => {
       createNewTab(ev.payload.url);
     }).then((u) => unlisteners.push(u));
 
-    void listen('retina://bubble-hover-enter', () => {
+    void listen('gateway://bubble-hover-enter', () => {
       handleOverlayBubbleEnter();
     }).then((u) => unlisteners.push(u));
 
-    void listen('retina://drawer-ready', () => {
+    void listen('gateway://drawer-ready', () => {
       const active = isWebOverlayBubbleMode;
       const expanded = active && bubbleHovered;
       const payload: DrawerStatePayload = {
@@ -966,7 +966,7 @@
         soundEnabled: settings.soundEnabled,
         soundVolume: settings.soundVolume,
       };
-      void emit('retina://drawer-state', payload);
+      void emit('gateway://drawer-state', payload);
     }).then((u) => unlisteners.push(u));
 
     void listen<{
@@ -974,7 +974,7 @@
       tabId?: string;
       route?: InternalRoute;
       filter?: TabFilter;
-    }>('retina://drawer-action', (ev) => {
+    }>('gateway://drawer-action', (ev) => {
       const p = ev.payload;
       if (p.action === 'panel-pointer-confirm') {
         dockPointerConfirmed = true;
@@ -1036,7 +1036,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="retina-window" oncontextmenu={(e) => openContextMenu(e, null)}>
+<div class="gateway-window" oncontextmenu={(e) => openContextMenu(e, null)}>
   <!-- Custom / Organic Canvas Backdrop -->
   <OrganicBackdrop
     theme={settings.theme}
@@ -1525,7 +1525,7 @@
 </div>
 
 <style>
-  .retina-window {
+  .gateway-window {
     position: relative;
     width: 100%;
     height: 100%;

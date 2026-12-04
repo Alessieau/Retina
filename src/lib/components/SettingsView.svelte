@@ -100,7 +100,7 @@
     <span class="eyebrow">Apparence · Moniteur Gestionnaire des tâches · Confidentialité</span>
     <h1 class="serif-title view-title">Réglages & Gestionnaire des tâches</h1>
     <p class="view-sub">
-      Arborescence unifiée « Retina ({telemetry.processes.length}) » à l’image d’Edge, mesure exacte Windows Private Working Set, mise en veille et thèmes.
+      Arborescence unifiée « GATEWAY ({telemetry.processes.length}) » à l’image d’Edge, mesure exacte Windows Private Working Set, mise en veille et thèmes.
     </p>
   </header>
 
@@ -108,10 +108,10 @@
   <section class="bento-card proc-card animate-enter" style="animation-delay: 30ms">
     <div class="proc-head">
       <div>
-        <h3>Gestionnaire des tâches Retina</h3>
+        <h3>Gestionnaire des tâches GATEWAY</h3>
         <p class="card-desc">
           Chaque processus système et sous-processus WebView2 est inspecté via Win32 (`PrivateWorkingSetSize` = colonne « Mémoire » de Windows).
-          <em>Note : le Gestionnaire des tâches natif de Windows regroupe les moteurs système sous « Microsoft Edge WebView2 » car Retina partage le runtime Windows sans embarquer ~250 Mo de binaire dupliqué.</em>
+          <em>Note : le Gestionnaire des tâches natif de Windows regroupe les moteurs système sous « Microsoft Edge WebView2 » car GATEWAY partage le runtime Windows sans embarquer ~250 Mo de binaire dupliqué.</em>
         </p>
       </div>
       <button
@@ -147,8 +147,8 @@
           <span class="chevron-wrap" class:rotated={treeExpanded}>
             <Icon name="chevron-right" size={13} />
           </span>
-          <span class="retina-badge">R</span>
-          <strong>Retina ({telemetry.processes.length})</strong>
+          <span class="gateway-badge">G</span>
+          <strong>GATEWAY ({telemetry.processes.length})</strong>
         </span>
         <span class="tree-stat-badge">
           <span class="leaf-ico" title="Mode d’efficience actif sur les sous-processus en arrière-plan">
@@ -543,7 +543,7 @@
     transform: rotate(90deg);
   }
 
-  .retina-badge {
+  .gateway-badge {
     width: 20px;
     height: 20px;
     border-radius: 6px;

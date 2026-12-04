@@ -459,7 +459,7 @@ fn main() {
                 "main",
                 tauri::WebviewUrl::App("index.html".into()),
             )
-            .title("Retina")
+            .title("GATEWAY")
             .inner_size(1340.0, 860.0)
             .min_inner_size(920.0, 620.0)
             .decorations(false)
@@ -491,7 +491,7 @@ fn main() {
                 "drawer-overlay",
                 tauri::WebviewUrl::App("index.html?mode=drawer".into()),
             )
-            .title("Retina Drawer")
+            .title("GATEWAY Drawer")
             .inner_size(292.0, 760.0)
             .decorations(false)
             .transparent(true)
@@ -558,7 +558,7 @@ fn main() {
             overlay_is_cursor_in_rect,
         ])
         .build(tauri::generate_context!())
-        .expect("error building Retina Browser");
+        .expect("error building GATEWAY Browser");
 
     // Background Vault auto-lock watchdog (lightweight 15s tick)
     tauri::async_runtime::spawn(async move {
@@ -595,19 +595,24 @@ fn main() {
 fn dirs_fallback() -> std::path::PathBuf {
     if let Ok(local_app) = std::env::var("LOCALAPPDATA") {
         let base = std::path::PathBuf::from(local_app);
-        let new_dir = base.join("RetinaBrowser");
-        let legacy_dir = base.join("AtlasBrowser");
-        if !new_dir.exists() && legacy_dir.exists() {
-            if std::fs::rename(&legacy_dir, &new_dir).is_err() {
-                let _ = std::fs::create_dir_all(&new_dir);
-                let _ = std::fs::copy(
-                    legacy_dir.join("settings.json"),
-                    new_dir.join("settings.json"),
-                );
+        let new_dir = base.join("GatewayBrowser");
+        if !new_dir.exists() {
+            for legacy_name in ["RetinaBrowser", "AtlasBrowser"] {
+                let legacy_dir = base.join(legacy_name);
+                if legacy_dir.exists() {
+                    if std::fs::rename(&legacy_dir, &new_dir).is_err() {
+                        let _ = std::fs::create_dir_all(&new_dir);
+                        let _ = std::fs::copy(
+                            legacy_dir.join("settings.json"),
+                            new_dir.join("settings.json"),
+                        );
+                    }
+                    break;
+                }
             }
         }
         new_dir
     } else {
-        std::env::temp_dir().join("RetinaBrowser")
+        std::env::temp_dir().join("GatewayBrowser")
     }
 }

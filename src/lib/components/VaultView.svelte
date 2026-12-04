@@ -282,7 +282,7 @@
   {:else if !status.unlocked}
     <form class="bento-card auth-card animate-enter" onsubmit={handleUnlock}>
       <div class="auth-badge">Coffre scellé · {status.entryCount} secret(s)</div>
-      <h2 class="serif-title">Déverrouiller Retina Vault</h2>
+      <h2 class="serif-title">Déverrouiller GATEWAY Vault</h2>
       <p class="auth-desc">
         Déchiffrement authentifié XChaCha20-Poly1305 uniquement en RAM volatile.
       </p>

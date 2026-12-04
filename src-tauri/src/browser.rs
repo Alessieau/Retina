@@ -152,7 +152,7 @@ impl BrowserState {
             .and_then(|s| serde_json::from_str::<AppSettings>(&s).ok())
             .unwrap_or_default();
 
-        let ephemeral_dir = std::env::temp_dir().join(format!("retina-ephemeral-{}", std::process::id()));
+        let ephemeral_dir = std::env::temp_dir().join(format!("gateway-ephemeral-{}", std::process::id()));
         cleanup_stale_ephemeral_dirs(&ephemeral_dir);
         let _ = fs::create_dir_all(&ephemeral_dir);
 
@@ -225,7 +225,7 @@ impl BrowserState {
             if let Some(wv) = app.get_webview(&label) {
                 if !enabled {
                     let _ = wv.eval(
-                        "(function(){window.__retinaAdblockConfig={enabled:false,cosmetic:false};const s=document.getElementById('retina-shield-css');if(s)s.remove();const c=document.getElementById('retina-cosmetic');if(c)c.remove();})();",
+                        "(function(){window.__gatewayAdblockConfig={enabled:false,cosmetic:false};const s=document.getElementById('gateway-shield-css');if(s)s.remove();const c=document.getElementById('gateway-cosmetic');if(c)c.remove();})();",
                     );
                 } else {
                     let _ = wv.eval(&dom_js);
@@ -572,7 +572,7 @@ impl BrowserState {
             .on_new_window(move |url, _features| {
                 if url.scheme() == "http" || url.scheme() == "https" {
                     let _ = app_new_win.emit(
-                        "retina://new-tab-request",
+                        "gateway://new-tab-request",
                         NewTabRequestPayload {
                             url: url.to_string(),
                         },
@@ -582,7 +582,7 @@ impl BrowserState {
             })
             .on_document_title_changed(move |_wv, title| {
                 let _ = app_title.emit(
-                    "retina://tab-title",
+                    "gateway://tab-title",
                     TabTitlePayload {
                         tab_id: tid_title.clone(),
                         title,
@@ -595,7 +595,7 @@ impl BrowserState {
                 match payload.event() {
                     PageLoadEvent::Started => {
                         let _ = app_load.emit(
-                            "retina://tab-load",
+                            "gateway://tab-load",
                             TabLoadPayload {
                                 tab_id: tid_load.clone(),
                                 url: url_str,
@@ -615,7 +615,7 @@ impl BrowserState {
                             let css_json =
                                 serde_json::to_string(&css).unwrap_or_else(|_| "\"\"".to_string());
                             let inject_js = format!(
-                                "(function(){{let s=document.getElementById('retina-cosmetic');if(!s){{s=document.createElement('style');s.id='retina-cosmetic';(document.head||document.documentElement).appendChild(s);}}s.textContent={css_json};}})();"
+                                "(function(){{let s=document.getElementById('gateway-cosmetic');if(!s){{s=document.createElement('style');s.id='gateway-cosmetic';(document.head||document.documentElement).appendChild(s);}}s.textContent={css_json};}})();"
                             );
                             let _ = wv.eval(inject_js);
                         }
@@ -625,7 +625,7 @@ impl BrowserState {
                             promote_child_webview_zorder(wv.app_handle(), &wv);
                         }
                         let _ = app_load.emit(
-                            "retina://tab-load",
+                            "gateway://tab-load",
                             TabLoadPayload {
                                 tab_id: tid_load.clone(),
                                 url: url_str,
@@ -720,12 +720,12 @@ impl BrowserState {
                                 if let Ok(resp) = env.CreateWebResourceResponse(
                                     None,
                                     403,
-                                    &HSTRING::from("Blocked by Retina Shield"),
+                                    &HSTRING::from("Blocked by GATEWAY Shield"),
                                     &HSTRING::from("Content-Type: text/plain"),
                                 ) {
                                     let _ = args.SetResponse(&resp);
                                 }
-                                let _ = app_hook.emit("retina://tab-blocked", &tid_hook);
+                                let _ = app_hook.emit("gateway://tab-blocked", &tid_hook);
                             }
                             Ok(())
                         })),
@@ -748,7 +748,7 @@ impl BrowserState {
                                 let _ = wv.CanGoForward(&mut fwd);
                                 state_src.set_nav_flags(&tid_src, back.as_bool(), fwd.as_bool());
                                 let _ = app_src.emit(
-                                    "retina://tab-source",
+                                    "gateway://tab-source",
                                     TabNavUpdatePayload {
                                         tab_id: tid_src.clone(),
                                         url,
@@ -796,7 +796,7 @@ fn cleanup_stale_ephemeral_dirs(current_dir: &PathBuf) {
         let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
             continue;
         };
-        if let Some(pid_str) = name.strip_prefix("retina-ephemeral-") {
+        if let Some(pid_str) = name.strip_prefix("gateway-ephemeral-") {
             if let Ok(pid) = pid_str.parse::<u32>() {
                 if !is_pid_running(pid) {
                     let _ = fs::remove_dir_all(&path);

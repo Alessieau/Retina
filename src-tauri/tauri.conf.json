@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Retina",
+  "productName": "GATEWAY",
   "version": "0.1.0",
-  "identifier": "app.retina.browser",
+  "identifier": "app.gateway.browser",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",

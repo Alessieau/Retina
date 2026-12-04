@@ -1,10 +1,10 @@
-# Retina Browser
+# GATEWAY Browser
 
 Navigateur privé ultra-léger basé sur **Tauri v2 (Rust)** + **Svelte 5**, inspiré de Safari avec thème clair par défaut, thème sombre swappable et accents liquides.
 
 ## Lancer l'application
 
-- **Exécutable compilé (prêt à lancer)** : `src-tauri/target/release/retina-browser.exe`
+- **Exécutable compilé (prêt à lancer)** : `src-tauri/target/release/gateway-browser.exe`
 - **Mode développement (hot-reload)** :
   ```powershell
   npm run tauri dev

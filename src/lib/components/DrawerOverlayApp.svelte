@@ -33,7 +33,7 @@
   });
 
   function sendAction(action: string, extra: Record<string, unknown> = {}) {
-    void emit('retina://drawer-action', { action, ...extra });
+    void emit('gateway://drawer-action', { action, ...extra });
   }
 
   function handlePanelEnter() {
@@ -69,13 +69,13 @@
     window.addEventListener('pointerdown', onPointerDown, true);
 
     let unlistenState: (() => void) | null = null;
-    void listen<DrawerStatePayload>('retina://drawer-state', (ev) => {
+    void listen<DrawerStatePayload>('gateway://drawer-state', (ev) => {
       statePayload = ev.payload;
       sound.setEnabled(ev.payload.soundEnabled);
       sound.setVolume(ev.payload.soundVolume);
     }).then((fn) => {
       unlistenState = fn;
-      void emit('retina://drawer-ready');
+      void emit('gateway://drawer-ready');
     });
 
     return () => {
