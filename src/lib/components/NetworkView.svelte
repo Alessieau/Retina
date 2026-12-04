@@ -113,7 +113,7 @@
         <span class="mode-name">Proxy / VPN Personnel</span>
       </div>
       <p class="mode-desc">
-        Route Atlas dans votre tunnel Mullvad SOCKS5, Proton, WireGuard ou SSH `-D` sans affecter le reste de Windows.
+        Route Retina dans votre tunnel Mullvad SOCKS5, Proton, WireGuard ou SSH `-D` sans affecter le reste de Windows.
       </p>
     </button>
   </section>
@@ -210,7 +210,7 @@
     <section class="bento-card cfg-card">
       <h3>Audit d’IP de sortie en direct</h3>
       <p class="hint">
-        Vérifie l’IP publique vue par Internet en traversant exactement le pipeline actif d’Atlas.
+        Vérifie l’IP publique vue par Internet en traversant exactement le pipeline actif de Retina.
       </p>
 
       <div class="ip-box">

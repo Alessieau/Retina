@@ -44,7 +44,7 @@ impl AudioMonitorState {
             let active = self.active.clone();
             let wake = self.wake.clone();
             thread::Builder::new()
-                .name("atlas-wasapi-loopback".to_string())
+                .name("retina-wasapi-loopback".to_string())
                 .spawn(move || {
                     #[cfg(windows)]
                     run_wasapi_loopback_worker(app, active, wake);
@@ -390,7 +390,7 @@ fn run_wasapi_loopback_worker(
             if alive || !sent_idle {
                 sent_idle = !alive;
                 let _ = app.emit(
-                    "atlas://pc-audio-spectrum",
+                    "retina://pc-audio-spectrum",
                     PcAudioSpectrumPayload {
                         bars,
                         energy,
@@ -403,7 +403,7 @@ fn run_wasapi_loopback_worker(
         let _ = unsafe { client.Stop() };
         if !active.load(Ordering::Acquire) {
             let _ = app.emit(
-                "atlas://pc-audio-spectrum",
+                "retina://pc-audio-spectrum",
                 PcAudioSpectrumPayload {
                     bars: vec![0; BAR_COUNT],
                     energy: 0,

@@ -8,29 +8,36 @@
   } = $props();
 </script>
 
-<span class="atlas-mark" class:framed style="--mark-size: {size}px" aria-hidden="true">
+<span class="retina-mark" class:framed style="--mark-size: {size}px" aria-hidden="true">
   <svg width={size} height={size} viewBox="0 0 64 64" fill="none">
-    <!-- Pure architectural continuous arch + subtle cardinal horizon -->
-    <path
-      d="M15.5 49.5L30.2 14.5C30.9 12.8 33.1 12.8 33.8 14.5L48.5 49.5"
+    <!-- Minimalist architectural Retina iris & precision optical lens aperture -->
+    <circle
+      cx="32"
+      cy="32"
+      r="20.5"
       stroke="currentColor"
-      stroke-width="3.6"
-      stroke-linecap="round"
-      stroke-linejoin="round"
+      stroke-width="3.2"
+      stroke-opacity="0.92"
     />
     <path
-      d="M21.5 39.5C27.5 35.8 36.5 35.8 42.5 39.5"
+      d="M21 32C24 25.6 28.5 22.8 32 22.8C35.5 22.8 40 25.6 43 32"
       stroke="currentColor"
-      stroke-width="3.1"
+      stroke-width="2.6"
       stroke-linecap="round"
     />
-    <!-- Subtle single cardinal apex dot -->
-    <circle cx="32" cy="11.5" r="2.2" fill="var(--accent)" />
+    <path
+      d="M22.5 34.5C25.5 39.2 29 41.2 32 41.2C35 41.2 38.5 39.2 41.5 34.5"
+      stroke="currentColor"
+      stroke-width="2.4"
+      stroke-linecap="round"
+      stroke-opacity="0.72"
+    />
+    <circle cx="32" cy="32" r="4.2" fill="var(--accent)" />
   </svg>
 </span>
 
 <style>
-  .atlas-mark {
+  .retina-mark {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -38,7 +45,7 @@
     flex-shrink: 0;
   }
 
-  .atlas-mark.framed {
+  .retina-mark.framed {
     width: calc(var(--mark-size) + 18px);
     height: calc(var(--mark-size) + 18px);
     border-radius: 18px;

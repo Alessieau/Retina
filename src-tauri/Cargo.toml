@@ -1,8 +1,8 @@
 [package]
-name = "atlas-browser"
+name = "retina-browser"
 version = "0.1.0"
-description = "Atlas — Navigateur privé ultra-léger, DA Apple × Anthropic"
-authors = ["Atlas"]
+description = "Retina — Navigateur privé ultra-léger, DA Apple × Anthropic"
+authors = ["Retina"]
 edition = "2021"
 
 [build-dependencies]

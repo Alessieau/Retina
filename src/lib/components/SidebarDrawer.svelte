@@ -103,7 +103,7 @@
   onmouseleave={onPanelMouseLeave}
 >
   <div class="side-top-bar">
-    <span class="side-top-title">Navigation Atlas</span>
+    <span class="side-top-title">Navigation Retina</span>
     <div class="side-top-actions">
       <button
         type="button"

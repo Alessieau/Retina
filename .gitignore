@@ -15,5 +15,6 @@ desktop.ini
 .env
 .env.*
 *.vault
+retina-vault*
 atlas-vault*
 settings.json

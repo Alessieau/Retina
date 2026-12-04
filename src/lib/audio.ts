@@ -2,7 +2,7 @@
 
 export type AmbientPreset = 'off' | 'rain' | 'ocean';
 
-class AtlasSoundEngine {
+class RetinaSoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private analyser: AnalyserNode | null = null;
@@ -353,4 +353,4 @@ class AtlasSoundEngine {
   }
 }
 
-export const sound = new AtlasSoundEngine();
+export const sound = new RetinaSoundEngine();

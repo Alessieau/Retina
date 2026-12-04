@@ -338,7 +338,7 @@ button {
 }
 
 /* Global viewport liquid bloom on left-click — slow smooth ripple */
-.atlas-leftclick-bloom {
+.retina-leftclick-bloom {
   position: fixed;
   width: 38px;
   height: 38px;

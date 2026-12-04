@@ -521,7 +521,7 @@ fn cache_dir() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir);
-    base.join("AtlasBrowser").join("filters")
+    base.join("RetinaBrowser").join("filters")
 }
 
 fn cache_file_path() -> PathBuf {
@@ -692,7 +692,7 @@ impl AdblockState {
         let rule_str = result
             .filter
             .and_then(|f| f.raw_line)
-            .unwrap_or_else(|| "Règle Bouclier Atlas".to_string());
+            .unwrap_or_else(|| "Règle Bouclier Retina".to_string());
         drop(guard);
 
         self.record_block(url, resource_type, rule_str);
@@ -701,7 +701,7 @@ impl AdblockState {
 
     pub fn should_block_host(&self, host: &str) -> bool {
         let synthetic = format!("https://{host}/");
-        self.should_block_request(&synthetic, "https://atlas-origin.invalid/", "other")
+        self.should_block_request(&synthetic, "https://retina-origin.invalid/", "other")
     }
 
     fn record_block(&self, url: &str, resource_type: &str, rule: String) {
@@ -832,7 +832,7 @@ pub fn build_adblock_dom_script(enabled: bool, cosmetic_enabled: bool) -> String
         r#"(() => {{
   const ENABLED = {enabled};
   const COSMETIC = {cosmetic};
-  window.__atlasAdblockConfig = {{ enabled: ENABLED, cosmetic: COSMETIC }};
+  window.__retinaAdblockConfig = {{ enabled: ENABLED, cosmetic: COSMETIC }};
   if (!ENABLED) return;
 
   const GLOBAL_COSMETIC_CSS = `
@@ -862,10 +862,10 @@ pub fn build_adblock_dom_script(enabled: bool, cosmetic_enabled: bool) -> String
     if (!COSMETIC) return;
     const root = document.head || document.documentElement;
     if (!root) return;
-    let s = document.getElementById('atlas-shield-css');
+    let s = document.getElementById('retina-shield-css');
     if (!s) {{
       s = document.createElement('style');
-      s.id = 'atlas-shield-css';
+      s.id = 'retina-shield-css';
       s.textContent = GLOBAL_COSMETIC_CSS;
       root.appendChild(s);
     }}
@@ -889,8 +889,8 @@ pub fn build_adblock_dom_script(enabled: bool, cosmetic_enabled: bool) -> String
   }}
 
   const isYt = /(^|\.)youtube(-nocookie)?\.com$/i.test(location.hostname);
-  if (isYt && !window.__atlasYtPatched) {{
-    window.__atlasYtPatched = true;
+  if (isYt && !window.__retinaYtPatched) {{
+    window.__retinaYtPatched = true;
     const origParse = JSON.parse;
     JSON.parse = function(text, reviver) {{
       const parsed = origParse.call(this, text, reviver);

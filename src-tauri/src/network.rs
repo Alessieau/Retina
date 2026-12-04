@@ -101,7 +101,7 @@ impl NetworkState {
     pub fn emit_ad_blocked(&self, source: &str) {
         if let Ok(guard) = self.inner.read() {
             if let Some(app) = &guard.app_handle {
-                let _ = app.emit("atlas://tab-blocked", source);
+                let _ = app.emit("retina://tab-blocked", source);
             }
         }
     }
@@ -246,7 +246,7 @@ impl NetworkState {
         .map_err(|e| format!("Erreur TLS vers {host}: {e}"))?;
 
         let req = format!(
-            "GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: Atlas/0.1\r\nAccept: {accept}\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n"
+            "GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: Retina/0.1\r\nAccept: {accept}\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n"
         );
         tls.write_all(req.as_bytes())
             .await

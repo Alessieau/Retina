@@ -254,7 +254,7 @@ unsafe extern "system" fn bubble_wnd_proc(
                 let prev = data.last_emit_ms.load(Ordering::Relaxed);
                 if msg == WM_LBUTTONDOWN || now.saturating_sub(prev) > 90 {
                     data.last_emit_ms.store(now, Ordering::Relaxed);
-                    let _ = data.app.emit("atlas://bubble-hover-enter", ());
+                    let _ = data.app.emit("retina://bubble-hover-enter", ());
                 }
             }
             LRESULT(0)
@@ -286,7 +286,7 @@ fn ensure_bubble_hwnd(
     };
 
     static REGISTER_CLASS: Once = Once::new();
-    let class_name = w!("AtlasFloatingBubbleOverlay");
+    let class_name = w!("RetinaFloatingBubbleOverlay");
 
     REGISTER_CLASS.call_once(|| unsafe {
         let wc = WNDCLASSEXW {
