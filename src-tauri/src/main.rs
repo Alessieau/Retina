@@ -39,7 +39,7 @@ async fn tab_open_or_focus(
         browser.open_or_focus(&app, &tab_id, &url, rect, show_immediately)
     })
     .await
-    .map_err(|e| format!("Tâche WebView annulée: {e}"))?
+    .map_err(|e| format!("WebView task cancelled: {e}"))?
 }
 
 #[tauri::command]
@@ -52,7 +52,7 @@ async fn tab_navigate(
     let browser = state.browser.clone();
     tokio::task::spawn_blocking(move || browser.navigate(&app, &tab_id, &url))
         .await
-        .map_err(|e| format!("Navigation annulée: {e}"))?
+        .map_err(|e| format!("Navigation cancelled: {e}"))?
 }
 
 #[tauri::command]
@@ -244,7 +244,7 @@ async fn adblock_update_lists(app: AppHandle, state: State<'_, AppRuntime>) -> R
         }
     }
     if !fetched_any {
-        return Err("Impossible de récupérer les listes EasyList / Peter Lowe via le tunnel DoH.".to_string());
+        return Err("Unable to fetch EasyList / Peter Lowe filter lists over the DoH relay.".to_string());
     }
 
     let stats = tokio::task::spawn_blocking(move || adblock.install_community_lists(combined))
@@ -449,10 +449,12 @@ fn main() {
             };
             let is_dark = initial_theme == "dark";
             let bg = if is_dark {
-                tauri::window::Color(0x1C, 0x1C, 0x1E, 0xFF)
+                tauri::window::Color(0x0B, 0x0B, 0x0C, 0xFF)
             } else {
-                tauri::window::Color(0xEC, 0xEE, 0xF2, 0xFF)
+                tauri::window::Color(0xF8, 0xF8, 0xF7, 0xFF)
             };
+
+            let runtime_icon = build_gateway_window_icon(128);
 
             let main_win_wv = tauri::WebviewWindowBuilder::new(
                 app,
@@ -460,6 +462,7 @@ fn main() {
                 tauri::WebviewUrl::App("index.html".into()),
             )
             .title("GATEWAY")
+            .icon(runtime_icon)?
             .inner_size(1340.0, 860.0)
             .min_inner_size(920.0, 620.0)
             .decorations(false)
@@ -615,4 +618,90 @@ fn dirs_fallback() -> std::path::PathBuf {
     } else {
         std::env::temp_dir().join("GatewayBrowser")
     }
+}
+
+fn build_gateway_window_icon(size: u32) -> tauri::image::Image<'static> {
+    let mut out = vec![0u8; (size * size * 4) as usize];
+    let s = size as f32;
+    let sd_rbox = |px: f32, py: f32, hx: f32, hy: f32, r: f32| -> f32 {
+        let qx = px.abs() - (hx - r);
+        let qy = py.abs() - (hy - r);
+        let ox = qx.max(0.0);
+        let oy = qy.max(0.0);
+        (ox * ox + oy * oy).sqrt() + qx.max(qy).min(0.0) - r
+    };
+
+    for py in 0..size {
+        for px in 0..size {
+            let mut ar = 0.0f32;
+            let mut ag = 0.0f32;
+            let mut ab = 0.0f32;
+            let mut aa = 0.0f32;
+
+            for sy in 0..3 {
+                for sx in 0..3 {
+                    let u = ((px as f32) + (sx as f32 + 0.5) / 3.0) / s;
+                    let v = ((py as f32) + (sy as f32 + 0.5) / 3.0) / s;
+                    let cx = u - 0.5;
+                    let cy = v - 0.5;
+                    let d_bg = sd_rbox(cx, cy, 0.445, 0.445, 0.21);
+                    if d_bg <= 0.0 {
+                        let sheen = (1.0 - v).powf(1.8) * 0.055;
+                        let mut r = 0.045 + sheen;
+                        let mut g = 0.045 + sheen;
+                        let mut b = 0.052 + sheen * 1.15;
+                        if d_bg > -0.018 {
+                            let rim = (1.0 - (-d_bg / 0.018)).clamp(0.0, 1.0) * 0.14;
+                            r += rim;
+                            g += rim;
+                            b += rim * 1.05;
+                        }
+                        let arch_cy = -0.05;
+                        let outer_r = 0.245;
+                        let inner_r = 0.132;
+                        let bottom_y = 0.265;
+                        let in_outer = if cy <= arch_cy {
+                            (cx * cx + (cy - arch_cy) * (cy - arch_cy)).sqrt() <= outer_r
+                        } else {
+                            cx.abs() <= outer_r && cy <= bottom_y
+                        };
+                        let in_inner = if cy <= arch_cy {
+                            (cx * cx + (cy - arch_cy) * (cy - arch_cy)).sqrt() < inner_r
+                        } else {
+                            cx.abs() < inner_r && cy <= bottom_y + 0.02
+                        };
+                        let in_bar = cx >= -0.015 && cx <= outer_r && (cy - 0.065).abs() <= 0.046;
+                        let in_slit =
+                            cx > inner_r - 0.01 && cx <= outer_r + 0.01 && cy > 0.111 && cy < 0.158;
+                        if (in_outer && !in_inner && !in_slit) || in_bar {
+                            r = 0.973;
+                            g = 0.973;
+                            b = 0.969;
+                        }
+                        let ddx = cx + 0.015;
+                        let ddy = cy - 0.065;
+                        if (ddx * ddx + ddy * ddy).sqrt() <= 0.052 {
+                            r = 0.22;
+                            g = 0.35;
+                            b = 1.0;
+                        }
+                        ar += r.clamp(0.0, 1.0);
+                        ag += g.clamp(0.0, 1.0);
+                        ab += b.clamp(0.0, 1.0);
+                        aa += 1.0;
+                    }
+                }
+            }
+
+            let idx = ((py * size + px) * 4) as usize;
+            if aa > 0.0 {
+                let a_norm = aa / 9.0;
+                out[idx] = ((ar / aa) * 255.0).round() as u8;
+                out[idx + 1] = ((ag / aa) * 255.0).round() as u8;
+                out[idx + 2] = ((ab / aa) * 255.0).round() as u8;
+                out[idx + 3] = (a_norm * 255.0).round() as u8;
+            }
+        }
+    }
+    tauri::image::Image::new_owned(out, size, size)
 }

@@ -1,6 +1,8 @@
 <script lang="ts">
   import { listen } from '@tauri-apps/api/event';
   import { onMount } from 'svelte';
+  import { fly } from 'svelte/transition';
+  import { cubicOut } from 'svelte/easing';
   import type {
     AdBlockStats,
     AppSettings,
@@ -10,20 +12,18 @@
     PcAudioSpectrum,
     VaultStatus,
   } from '../types';
-  import { sound, type AmbientPreset } from '../audio';
+  import { sound } from '../audio';
   import { ipc } from '../ipc';
-  import GatewayLogo from './GatewayLogo.svelte';
-  import Icon from './Icon.svelte';
 
   let {
-    adblock,
-    vault,
-    network,
-    telemetry,
+    adblock: _adblock,
+    vault: _vault,
+    network: _network,
+    telemetry: _telemetry,
     settings,
     onNavigateUrl,
     onOpenInternal,
-    onBurnSession,
+    onBurnSession: _onBurnSession,
   }: {
     adblock: AdBlockStats;
     vault: VaultStatus;
@@ -36,97 +36,145 @@
   } = $props();
 
   let quickInput = $state('');
-  let scratchNotes = $state(
-    '• Navigation 100 % isolée\n• Sans historique disque\n• Effacement total à la fermeture',
-  );
-  let now = $state(new Date());
+  let inputEl = $state<HTMLInputElement | null>(null);
+  let wordmarkWrapEl = $state<HTMLDivElement | null>(null);
+  let canvasEl = $state<HTMLCanvasElement | null>(null);
 
-  // Reactive Audio Studio state (100% local WASAPI PC Loopback + AnalyserNode, ZERO microphone)
-  const BAR_COUNT = 22;
-  let audioBars = $state<number[]>(new Array(BAR_COUNT).fill(14));
-  let ambientPreset = $state<AmbientPreset>(sound.getAmbientMode());
-  let audioEnergy = $state(0);
-  let pcAudio: PcAudioSpectrum = { bars: new Array(BAR_COUNT).fill(0), energy: 0, playing: false };
-  let pcUpdatedAt = 0;
-
-  const favorites = [
-    { id: 'ddg', name: 'DuckDuckGo', url: 'https://duckduckgo.com' },
-    { id: 'sp', name: 'Startpage', url: 'https://www.startpage.com' },
-    { id: 'wiki', name: 'Wikipedia', url: 'https://fr.wikipedia.org' },
-    { id: 'gh', name: 'GitHub', url: 'https://github.com' },
-    { id: 'mv', name: 'Mullvad', url: 'https://mullvad.net/fr/check' },
-    { id: 'yt', name: 'YouTube', url: 'https://www.youtube.com' },
-    { id: 'apple', name: 'Apple', url: 'https://www.apple.com' },
+  // Rotating witty English placeholders
+  const searchQuips = [
+    'Searching something ?',
+    'Zero history. What happens here stays in RAM.',
+    'Trackers hate this one weird search bar…',
+    'Looking up how to exit Vim again ?',
+    'No cookies here. Sorry, Cookie Monster.',
+    'Browse the web without becoming the product.',
+    '404: Ad networks not invited.',
+    'Incognito, minus the creepy guy in the hat.',
+    'Type fast, look extraordinarily busy…',
   ] as const;
 
-  const timeString = $derived(
-    now.toLocaleTimeString('fr-FR', {
-      hour: '2-digit',
-      minute: '2-digit',
-    }),
-  );
+  let quipIndex = $state(0);
 
-  const dateLabel = $derived(
-    now.toLocaleDateString('fr-FR', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-    }),
-  );
+  const tiles = [
+    { id: 'github', name: 'GitHub', url: 'https://github.com' },
+    { id: 'youtube', name: 'YouTube', url: 'https://www.youtube.com' },
+    { id: 'duckduckgo', name: 'DuckDuckGo', url: 'https://duckduckgo.com' },
+    { id: 'mullvad', name: 'Mullvad VPN', url: 'https://mullvad.net/en/check' },
+    { id: 'claude', name: 'Claude', url: 'https://claude.ai' },
+    { id: 'chatgpt', name: 'ChatGPT', url: 'https://chatgpt.com' },
+  ] as const;
 
-  const secDeg = $derived(now.getSeconds() * 6);
-  const minDeg = $derived(now.getMinutes() * 6 + now.getSeconds() * 0.1);
-  const hourDeg = $derived((now.getHours() % 12) * 30 + now.getMinutes() * 0.5);
+  interface DotParticle {
+    hx: number;
+    hy: number;
+    x: number;
+    y: number;
+    z: number;
+    vx: number;
+    vy: number;
+    vz: number;
+    scale: number;
+    vScale: number;
+    normX: number;
+    dirX: number;
+    dirY: number;
+    letterIdx: number;
+    letterCx: number;
+    letterCy: number;
+    freqBand: number;
+    isContour: boolean;
+    freedom: number;
+    springK: number;
+    damping: number;
+    orbitSign: number;
+    seed: number;
+    scatterHold: number;
+  }
 
-  const tunnelLabel = $derived.by(() => {
-    if (!network.config.enabled) return 'Direct OS';
-    if (network.config.mode === 'tor') return `Tor :${network.config.torPort}`;
-    if (network.config.mode === 'custom_proxy') return 'Proxy perso';
-    return `DoT / DoH · ${network.config.dohProvider}`;
-  });
+  interface Shockwave {
+    cx: number;
+    cy: number;
+    radius: number;
+    speed: number;
+    strength: number;
+    width: number;
+    spin: number;
+  }
 
-  const chartData = $derived.by(() => {
-    const pts = adblock.dailyBuckets.slice(-14);
-    const maxV = Math.max(4, ...pts);
-    const w = 240;
-    const h = 44;
-    const coords = pts.map((v, idx) => {
-      const x = (idx / Math.max(1, pts.length - 1)) * w;
-      const normalized = v > 0 ? v / maxV : 0.14 + Math.sin(idx * 0.85) * 0.08 + (idx / pts.length) * 0.18;
-      const y = h - 4 - normalized * (h - 11);
-      return [x, y] as const;
-    });
+  const BLEED_X = 72;
+  const BLEED_Y = 64;
 
-    let line = `M ${coords[0][0].toFixed(1)} ${coords[0][1].toFixed(1)}`;
-    for (let i = 1; i < coords.length; i++) {
-      const [px, py] = coords[i - 1];
-      const [cx, cy] = coords[i];
-      const mx = ((px + cx) / 2).toFixed(1);
-      line += ` C ${mx} ${py.toFixed(1)}, ${mx} ${cy.toFixed(1)}, ${cx.toFixed(1)} ${cy.toFixed(1)}`;
+  let pcAudio: PcAudioSpectrum = { bars: new Array(22).fill(0), energy: 0, playing: false };
+  let pcUpdatedAt = 0;
+
+  let pointer = { x: -9999, y: -9999, vx: 0, vy: 0, active: false };
+  let manualKickQueue = 0;
+
+  // Divergence-free 2D analytic curl-noise field for silky individual fluid trajectories
+  function sampleCurlField(x: number, y: number, t: number): [number, number] {
+    const s1 = 0.017;
+    const s2 = 0.036;
+    // Partial derivatives of multi-octave stream function psi(x, y, t)
+    const dPsiDy =
+      Math.cos(y * s1 + t * 1.15) * Math.sin(x * s1 - t * 0.85) +
+      0.55 * Math.cos(y * s2 - t * 1.9 + Math.sin(x * 0.022 + t));
+    const dPsiDx =
+      Math.sin(y * s1 + t * 1.15) * Math.cos(x * s1 - t * 0.85) +
+      0.55 * Math.sin(x * s2 + t * 1.65 + Math.cos(y * 0.024 - t));
+    return [dPsiDy, -dPsiDx];
+  }
+
+  function triggerManualKick(e: MouseEvent) {
+    if (!wordmarkWrapEl) return;
+    const rect = wordmarkWrapEl.getBoundingClientRect();
+    pointer.x = e.clientX - rect.left + BLEED_X;
+    pointer.y = e.clientY - rect.top + BLEED_Y;
+    manualKickQueue = 1.32;
+    sound.playClick(0.76);
+  }
+
+  function handlePointerMove(e: PointerEvent) {
+    if (!wordmarkWrapEl) return;
+    const rect = wordmarkWrapEl.getBoundingClientRect();
+    const nx = e.clientX - rect.left + BLEED_X;
+    const ny = e.clientY - rect.top + BLEED_Y;
+    if (pointer.active) {
+      pointer.vx = (nx - pointer.x) * 0.45;
+      pointer.vy = (ny - pointer.y) * 0.45;
     }
-    const area = `${line} L ${w} ${h} L 0 ${h} Z`;
-    const last = coords[coords.length - 1];
-    return { line, area, endX: last[0], endY: last[1] };
-  });
+    pointer.x = nx;
+    pointer.y = ny;
+    pointer.active = true;
+  }
 
-  const ramPct = $derived(Math.min(0.95, Math.max(0.08, telemetry.workingSetMb / 800)));
-  const ringCirc = 2 * Math.PI * 18;
-  const ringOffset = $derived(ringCirc * (1 - ramPct));
+  function handlePointerLeave() {
+    pointer.active = false;
+    pointer.vx = 0;
+    pointer.vy = 0;
+    pointer.x = -9999;
+    pointer.y = -9999;
+  }
 
-  function selectAmbient(mode: AmbientPreset) {
-    sound.setAmbientMode(mode);
-    ambientPreset = mode;
-    if (mode === 'off') {
-      sound.playClick(0.92);
-    } else {
-      sound.playWake();
+  function getAccentRgb(palette: AppSettings['accentColor'], dark: boolean): [number, number, number] {
+    switch (palette) {
+      case 'amber':
+        return dark ? [230, 255, 0] : [180, 205, 0];
+      case 'plum':
+        return dark ? [167, 139, 250] : [124, 58, 237];
+      case 'emerald':
+        return dark ? [52, 211, 153] : [5, 150, 105];
+      case 'graphite':
+        return dark ? [255, 255, 255] : [11, 11, 11];
+      case 'indigo':
+      default:
+        return dark ? [82, 112, 255] : [43, 69, 255];
     }
   }
 
   onMount(() => {
-    const t = setInterval(() => {
-      now = new Date();
-    }, 1000);
+    const quipTimer = setInterval(() => {
+      quipIndex = (quipIndex + 1) % searchQuips.length;
+    }, 3600);
 
     let unlistenPcAudio: (() => void) | null = null;
     void ipc.setAudioLoopbackActive(true);
@@ -137,53 +185,557 @@
       unlistenPcAudio = fn;
     });
 
-    const bins = new Uint8Array(32);
-    let rafId = 0;
-    let framePhase = 0;
+    let dots: DotParticle[] = [];
+    let waves: Shockwave[] = [];
+    let boxW = 640;
+    let boxH = 128;
+    let logicalW = boxW + BLEED_X * 2;
+    let logicalH = boxH + BLEED_Y * 2;
+    let baseDotR = 2.1;
+    let centerX = logicalW * 0.5;
+    let centerY = logicalH * 0.5;
 
-    const tickAudio = () => {
-      const localActive = sound.hasRecentActivity(1800) && sound.getFrequencyBins(bins);
-      const pcFresh = performance.now() - pcUpdatedAt < 1200 && (pcAudio.playing || pcAudio.energy > 0);
+    const rebuildDots = () => {
+      if (!canvasEl || !wordmarkWrapEl) return;
+      const dpr = Math.min(2.5, window.devicePixelRatio || 1);
+      const rect = wordmarkWrapEl.getBoundingClientRect();
+      boxW = Math.max(320, Math.floor(rect.width));
+      const fontSize = Math.max(58, Math.min(126, Math.floor(boxW * 0.195)));
+      boxH = Math.round(fontSize * 1.16);
+      wordmarkWrapEl.style.height = `${boxH}px`;
 
-      if (localActive || pcFresh) {
-        framePhase += 0.08;
-        let sum = 0;
-        const nextBars: number[] = [];
-        for (let i = 0; i < BAR_COUNT; i++) {
-          let level = 0.10;
-          if (pcFresh) {
-            const pcNorm = (pcAudio.bars[i] ?? 0) / 100;
-            level = Math.max(level, Math.min(1, 0.12 + pcNorm * 0.88));
+      logicalW = boxW + BLEED_X * 2;
+      logicalH = boxH + BLEED_Y * 2;
+
+      canvasEl.width = Math.round(logicalW * dpr);
+      canvasEl.height = Math.round(logicalH * dpr);
+      canvasEl.style.width = `${logicalW}px`;
+      canvasEl.style.height = `${logicalH}px`;
+
+      // Rasterize bold tight-tracked "GATEWAY" onto an offscreen mask to sample individual particles
+      const off = document.createElement('canvas');
+      off.width = logicalW;
+      off.height = logicalH;
+      const octx = off.getContext('2d');
+      if (!octx) return;
+
+      octx.clearRect(0, 0, logicalW, logicalH);
+      octx.fillStyle = '#000000';
+      octx.textBaseline = 'middle';
+      octx.font = `900 ${fontSize}px "Inter Display", "Inter", "Helvetica Neue", "Segoe UI", Arial, sans-serif`;
+      if ('letterSpacing' in octx) {
+        (octx as unknown as { letterSpacing: string }).letterSpacing = `${(-fontSize * 0.035).toFixed(1)}px`;
+      }
+      octx.fillText('GATEWAY', BLEED_X + 2, BLEED_Y + boxH * 0.53);
+
+      const img = octx.getImageData(0, 0, logicalW, logicalH).data;
+      const alphaAt = (px: number, py: number): number => {
+        const ix = Math.round(px);
+        const iy = Math.round(py);
+        if (ix < 0 || iy < 0 || ix >= logicalW || iy >= logicalH) return 0;
+        return img[(iy * logicalW + ix) * 4 + 3];
+      };
+
+      const step = Math.max(4.4, Math.min(6.3, fontSize * 0.052));
+      baseDotR = step * 0.365;
+
+      let minX = logicalW;
+      let maxX = 0;
+      let minY = logicalH;
+      let maxY = 0;
+      const sampled: Array<{ x: number; y: number; isContour: boolean }> = [];
+
+      let row = 0;
+      for (let y = BLEED_Y + 2; y < BLEED_Y + boxH - 2; y += step * 0.92) {
+        const xOffset = (row % 2) * (step * 0.48);
+        for (let x = BLEED_X + 2 + xOffset; x < BLEED_X + boxW - 2; x += step) {
+          if (alphaAt(x, y) > 135) {
+            // Detect outer contour dots so edge particles can break free and orbit further
+            const isContour =
+              alphaAt(x - step, y) <= 115 ||
+              alphaAt(x + step, y) <= 115 ||
+              alphaAt(x, y - step) <= 115 ||
+              alphaAt(x, y + step) <= 115;
+            sampled.push({ x, y, isContour });
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
           }
-          if (localActive) {
-            const mirrorIdx = Math.abs(i - (BAR_COUNT - 1) / 2) / (BAR_COUNT / 2);
-            const binIdx = Math.min(bins.length - 1, Math.floor(mirrorIdx * 18));
-            const raw = bins[binIdx] / 255;
-            const harmonic = Math.sin(framePhase * 1.4 + i * 0.45) * 0.08;
-            const localLevel = Math.min(1, raw * 1.35 + (ambientPreset !== 'off' ? 0.16 + harmonic : 0.08));
-            level = Math.max(level, localLevel);
-          }
-          sum += level;
-          nextBars.push(Math.round(level * 100));
         }
-        audioBars = nextBars;
-        audioEnergy = pcFresh
-          ? Math.max(pcAudio.energy, Math.min(100, Math.round((sum / BAR_COUNT) * 110)))
-          : Math.min(100, Math.round((sum / BAR_COUNT) * 110));
-      } else if (audioEnergy > 0 || audioBars.some((b) => b > 26)) {
-        audioEnergy = 0;
-        audioBars = audioBars.map((_, i) => {
-          const centerCurve = 1 - Math.abs(i - (BAR_COUNT - 1) / 2) / (BAR_COUNT * 0.7);
-          return Math.round(12 + centerCurve * 12);
+        row++;
+      }
+
+      const spanX = Math.max(1, maxX - minX);
+      centerX = (minX + maxX) * 0.5;
+      centerY = (minY + maxY) * 0.5;
+
+      // Compute approximate centroids for each of the 7 letters (G-A-T-E-W-A-Y)
+      const letterSums = Array.from({ length: 7 }, () => ({ sx: 0, sy: 0, n: 0 }));
+      for (const pt of sampled) {
+        const nx = (pt.x - minX) / spanX;
+        const li = Math.min(6, Math.max(0, Math.floor(nx * 7)));
+        letterSums[li].sx += pt.x;
+        letterSums[li].sy += pt.y;
+        letterSums[li].n += 1;
+      }
+      const letterCenters = letterSums.map((ls, idx) =>
+        ls.n > 0
+          ? { cx: ls.sx / ls.n, cy: ls.sy / ls.n }
+          : { cx: minX + ((idx + 0.5) / 7) * spanX, cy: centerY },
+      );
+
+      dots = sampled.map((pt, i) => {
+        const normX = (pt.x - minX) / spanX;
+        const letterIdx = Math.min(6, Math.max(0, Math.floor(normX * 7)));
+        const lc = letterCenters[letterIdx];
+
+        const dx = pt.x - centerX;
+        const dy = pt.y - centerY;
+        const dist = Math.hypot(dx, dy) || 1;
+
+        // Deterministic golden-ratio pseudo-random traits so every single dot behaves uniquely
+        const h1 = ((i * 2654435761) >>> 0) / 4294967296;
+        const h2 = (((i + 97) * 2246822519) >>> 0) / 4294967296;
+
+        // Mix frequency bands within EVERY letter so adjacent dots dance to different instruments
+        const freqBand = (letterIdx * 3 + ((i * 13) % 11) + Math.floor(h1 * 6)) % 22;
+        const freedom = pt.isContour ? 1.35 + h1 * 1.45 : 0.45 + h1 * 0.85;
+        const springK = pt.isContour ? 0.052 + h2 * 0.042 : 0.088 + h2 * 0.068;
+        const damping = pt.isContour ? 0.84 + h1 * 0.05 : 0.79 + h1 * 0.05;
+
+        return {
+          hx: pt.x,
+          hy: pt.y,
+          x: pt.x,
+          y: pt.y,
+          z: 0,
+          vx: 0,
+          vy: 0,
+          vz: 0,
+          scale: 1,
+          vScale: 0,
+          normX,
+          dirX: dx / dist,
+          dirY: dy / dist,
+          letterIdx,
+          letterCx: lc.cx,
+          letterCy: lc.cy,
+          freqBand,
+          isContour: pt.isContour,
+          freedom,
+          springK,
+          damping,
+          orbitSign: i % 2 === 0 ? 1 : -1,
+          seed: h1 * Math.PI * 20,
+          scatterHold: 0,
+        };
+      });
+    };
+
+    rebuildDots();
+    const ro = new ResizeObserver(() => rebuildDots());
+    if (wordmarkWrapEl) ro.observe(wordmarkWrapEl);
+
+    const bins = new Uint8Array(32);
+    const smoothBands = new Float32Array(22);
+    const prevBands = new Float32Array(22);
+    const bandFlux = new Float32Array(22);
+
+    let prevBass = 0;
+    let avgBass = 0.08;
+    let prevMid = 0;
+    let avgMid = 0.08;
+    let kickEnv = 0;
+    let snareEnv = 0;
+    let lastKickMs = 0;
+    let lastSnareMs = 0;
+    let beatCount = 0;
+    let showcaseEnergy = 0;
+    let flowTime = 0;
+    let idleTime = 0;
+    let rafId = 0;
+
+    const tick = () => {
+      const nowMs = performance.now();
+      const localActive = sound.hasRecentActivity(1400) && sound.getFrequencyBins(bins);
+      const pcFresh = nowMs - pcUpdatedAt < 1000 && (pcAudio.playing || pcAudio.energy > 0);
+
+      let totalSpectrum = 0;
+      for (let i = 0; i < 22; i++) {
+        let raw = 0;
+        if (pcFresh) {
+          raw = Math.max(raw, (pcAudio.bars[i] ?? 0) / 100);
+        }
+        if (localActive) {
+          const bIdx = Math.min(bins.length - 1, Math.floor((i / 22) * 18));
+          raw = Math.max(raw, (bins[bIdx] / 255) * 0.85);
+        }
+        const rate = raw > smoothBands[i] ? 0.58 : 0.16;
+        prevBands[i] = smoothBands[i];
+        smoothBands[i] += (raw - smoothBands[i]) * rate;
+        bandFlux[i] = Math.max(0, smoothBands[i] - prevBands[i]);
+        totalSpectrum += smoothBands[i];
+      }
+      const overallEnergy = Math.min(1.2, totalSpectrum / 13.5 + showcaseEnergy * 0.65);
+
+      const bassNow =
+        (smoothBands[0] * 1.35 +
+          smoothBands[1] * 1.4 +
+          smoothBands[2] * 1.15 +
+          smoothBands[3] * 0.8) /
+        4.7;
+      const midNow =
+        (smoothBands[5] + smoothBands[7] + smoothBands[9] + smoothBands[11] + smoothBands[12]) *
+        0.2;
+      const highNow =
+        (smoothBands[14] + smoothBands[16] + smoothBands[18] + smoothBands[20] + smoothBands[21]) *
+        0.2;
+
+      const bassDelta = bassNow - prevBass;
+      prevBass = bassNow;
+      avgBass = avgBass * 0.93 + bassNow * 0.07;
+
+      const midDelta = midNow - prevMid;
+      prevMid = midNow;
+      avgMid = avgMid * 0.93 + midNow * 0.07;
+
+      // 1. Kick Transient Detector (Rotates through 4 choreographed particle behaviors!)
+      let firedKick = 0;
+      let kickMode = 0;
+      if (manualKickQueue > 0) {
+        firedKick = manualKickQueue;
+        manualKickQueue = 0;
+        beatCount += 1;
+        kickMode = beatCount % 4;
+        showcaseEnergy = 1.0;
+        waves.push({
+          cx: pointer.x > 0 ? pointer.x : centerX,
+          cy: pointer.y > 0 ? pointer.y : centerY,
+          radius: 6,
+          speed: 11.5,
+          strength: firedKick,
+          width: 64,
+          spin: beatCount % 2 === 0 ? 1 : -1,
+        });
+      } else if (
+        bassDelta > 0.05 &&
+        bassNow > Math.max(0.105, avgBass * 1.13) &&
+        nowMs - lastKickMs > 86
+      ) {
+        lastKickMs = nowMs;
+        beatCount += 1;
+        kickMode = beatCount % 4;
+        firedKick = Math.min(1.45, bassDelta * 3.8 + bassNow * 0.65);
+        waves.push({
+          cx: BLEED_X + boxW * (0.15 + ((beatCount * 0.29) % 0.7)),
+          cy: centerY + Math.sin(beatCount * 1.7) * 16,
+          radius: 8,
+          speed: 10.5 + firedKick * 4.5,
+          strength: firedKick,
+          width: 62,
+          spin: beatCount % 2 === 0 ? 1 : -1,
         });
       }
-      rafId = requestAnimationFrame(tickAudio);
+
+      // 2. Snare / Clap Mid-High Transient Detector
+      let firedSnare = 0;
+      if (
+        midDelta > 0.048 &&
+        midNow > Math.max(0.10, avgMid * 1.15) &&
+        nowMs - lastSnareMs > 110
+      ) {
+        lastSnareMs = nowMs;
+        firedSnare = Math.min(1.25, midDelta * 3.4 + highNow * 0.55);
+      }
+
+      if (firedKick > 0) {
+        kickEnv = Math.min(1.5, kickEnv + firedKick * 0.9);
+      }
+      if (firedSnare > 0) {
+        snareEnv = Math.min(1.3, snareEnv + firedSnare * 0.85);
+      }
+
+      kickEnv *= 0.88;
+      snareEnv *= 0.86;
+      showcaseEnergy *= 0.955;
+
+      idleTime += 0.016;
+      flowTime += 0.014 + overallEnergy * 0.052 + kickEnv * 0.035;
+
+      for (let w = waves.length - 1; w >= 0; w--) {
+        waves[w].radius += waves[w].speed;
+        waves[w].strength *= 0.952;
+        if (waves[w].strength < 0.025 || waves[w].radius > logicalW * 1.1) {
+          waves.splice(w, 1);
+        }
+      }
+
+      if (canvasEl && dots.length > 0) {
+        const ctx = canvasEl.getContext('2d');
+        if (ctx) {
+          const dpr = canvasEl.width / logicalW;
+          ctx.save();
+          ctx.scale(dpr, dpr);
+          ctx.clearRect(0, 0, logicalW, logicalH);
+
+          const isDark = settings.theme === 'dark';
+          const baseInk: [number, number, number] = isDark ? [248, 248, 247] : [11, 11, 12];
+          const accentRgb = getAccentRgb(settings.accentColor, isDark);
+
+          const musicAlive =
+            pcFresh ||
+            localActive ||
+            kickEnv > 0.025 ||
+            snareEnv > 0.025 ||
+            showcaseEnergy > 0.03 ||
+            waves.length > 0;
+
+          const airborneSparks: DotParticle[] = [];
+
+          for (let i = 0; i < dots.length; i++) {
+            const d = dots[i];
+            const myBand = smoothBands[d.freqBand];
+            const myFlux = bandFlux[d.freqBand];
+
+            if (d.scatterHold > 0) {
+              d.scatterHold -= 1;
+            }
+
+            // A. Individual Kick Choreography (Every dot reacts according to its own role, letter & freedom!)
+            if (firedKick > 0) {
+              const bassAffinity = d.freqBand <= 5 ? 1.45 : d.isContour ? 1.25 : 0.65;
+              const amp = firedKick * d.freedom * bassAffinity;
+
+              // Vector from this dot's own letter centroid
+              const ldx = d.hx - d.letterCx;
+              const ldy = d.hy - d.letterCy;
+              const ldist = Math.hypot(ldx, ldy) || 1;
+              const lnx = ldx / ldist;
+              const lny = ldy / ldist;
+
+              if (kickMode === 0) {
+                // Supernova Curved Spiral Ejection
+                const angle = Math.sin(d.seed) * 0.9 + d.orbitSign * 0.55;
+                const cosA = Math.cos(angle);
+                const sinA = Math.sin(angle);
+                const rx = lnx * cosA - lny * sinA;
+                const ry = lnx * sinA + lny * cosA;
+                d.vx += rx * amp * 4.6;
+                d.vy += ry * amp * 4.6;
+                d.vz += (d.isContour ? 1 : -0.4) * amp * 0.55;
+                if (d.isContour && ((i + beatCount) % 4 === 0)) {
+                  d.scatterHold = 16;
+                }
+              } else if (kickMode === 1) {
+                // Counter-Rotating Letter Vortex Eddies
+                const letterSpin = d.letterIdx % 2 === 0 ? 1 : -1;
+                d.vx += (-lny * letterSpin * 5.2 + lnx * 1.6) * amp;
+                d.vy += (lnx * letterSpin * 5.2 + lny * 1.6) * amp;
+                d.vz += Math.sin(d.seed + beatCount) * amp * 0.6;
+                if (d.isContour) d.scatterHold = 12;
+              } else if (kickMode === 2) {
+                // 3D Depth Ribbon & Fountain Lift
+                const harmonic = Math.sin(d.normX * Math.PI * 3.5 + d.seed * 0.3);
+                d.vx += lnx * amp * 3.1 + Math.cos(d.seed) * amp * 2.2;
+                d.vy += harmonic * amp * 5.4 - (d.isContour ? amp * 2.4 : 0);
+                d.vz += harmonic * amp * 0.85;
+              } else {
+                // Constellation Scatter (Selected subset detaches into a swirling nebula!)
+                const selected = (i * 7 + beatCount * 3) % 5 < 2 || d.isContour;
+                if (selected) {
+                  const burstAngle = d.seed + beatCount * 1.3;
+                  d.vx += Math.cos(burstAngle) * amp * 5.8;
+                  d.vy += Math.sin(burstAngle) * amp * 5.4;
+                  d.vz += 0.75 * amp;
+                  d.scatterHold = 22;
+                } else {
+                  d.vScale += amp * 0.55;
+                }
+              }
+              d.vScale += amp * 0.38;
+            }
+
+            // B. Snare / Clap Tangential Whip on Mid & Treble Particles
+            if (firedSnare > 0 && (d.freqBand >= 6 || d.isContour)) {
+              const whip = firedSnare * d.freedom * (d.freqBand >= 12 ? 1.35 : 0.85);
+              const tangAngle = d.seed * 1.7 + flowTime * 3;
+              d.vx += Math.cos(tangAngle) * whip * 3.8;
+              d.vy += Math.sin(tangAngle) * whip * 3.8;
+              d.vScale += whip * 0.35;
+            }
+
+            // C. Traveling Swirling Shockwaves
+            for (let w = 0; w < waves.length; w++) {
+              const sw = waves[w];
+              const dx = d.x - sw.cx;
+              const dy = d.y - sw.cy;
+              const dist = Math.hypot(dx, dy) || 1;
+              const diff = Math.abs(dist - sw.radius);
+              if (diff < sw.width) {
+                const env = (1 - diff / sw.width) * sw.strength * (0.55 + d.freedom * 0.55);
+                const nx = dx / dist;
+                const ny = dy / dist;
+                // Radial push + tangential vortex swirl
+                d.vx += (nx * 1.25 - ny * sw.spin * 0.95) * env;
+                d.vy += (ny * 1.25 + nx * sw.spin * 0.95) * env;
+                d.vz += env * 0.22;
+                d.vScale += env * 0.16;
+              }
+            }
+
+            // D. Continuous Individual Curl-Noise Fluid Swimming Driven by Each Dot's Frequency Band!
+            if (musicAlive) {
+              const drive = Math.max(myBand, showcaseEnergy * 0.55) + myFlux * 1.8;
+              if (drive > 0.03) {
+                const [cxVel, cyVel] = sampleCurlField(
+                  d.x + d.seed * 11,
+                  d.y + d.letterIdx * 23,
+                  flowTime + d.freqBand * 0.14,
+                );
+                const swim = drive * d.freedom * (d.scatterHold > 0 ? 2.35 : 1.25);
+                d.vx += cxVel * swim;
+                d.vy += cyVel * swim;
+                d.vz += Math.sin(flowTime * 2.4 + d.seed) * drive * 0.09;
+              }
+
+              // Crisp hi-hat twinkle on high-band particles
+              if (d.freqBand >= 14 && highNow > 0.08) {
+                d.vx += Math.cos(flowTime * 7 + d.seed) * highNow * d.freedom * 0.55;
+                d.vy += Math.sin(flowTime * 7 + d.seed) * highNow * d.freedom * 0.55;
+              }
+            } else {
+              // Poetic individual Lissajous micro-drift at silence so dots breathe independently
+              const driftX = Math.sin(idleTime * 1.1 + d.seed) * 0.035 * d.freedom;
+              const driftY = Math.cos(idleTime * 0.9 + d.seed * 1.3) * 0.035 * d.freedom;
+              d.vx += driftX;
+              d.vy += driftY;
+            }
+
+            // E. Interactive Magnetic Cursor Wake (Swirls & parts dots like stardust in water)
+            if (pointer.active) {
+              const pdx = d.x - pointer.x;
+              const pdy = d.y - pointer.y;
+              const pDistSq = pdx * pdx + pdy * pdy;
+              if (pDistSq < 5200 && pDistSq > 0.1) {
+                const pDist = Math.sqrt(pDistSq);
+                const influence = Math.pow((72 - pDist) / 72, 1.5);
+                const nx = pdx / pDist;
+                const ny = pdy / pDist;
+                d.vx += nx * influence * 2.1 + pointer.vx * influence * 0.32 - ny * influence * 0.65;
+                d.vy += ny * influence * 2.1 + pointer.vy * influence * 0.32 + nx * influence * 0.65;
+                d.vz += influence * 0.25;
+                d.vScale += influence * 0.14;
+              }
+            }
+
+            // F. Elastic Magnetic Return to Letterform (Looser while scattered so dots truly travel!)
+            const activeSpring =
+              d.scatterHold > 0
+                ? d.springK * 0.18
+                : musicAlive
+                  ? d.springK * Math.max(0.34, 1 - myBand * 0.52)
+                  : d.springK * 1.25;
+
+            d.vx += (d.hx - d.x) * activeSpring;
+            d.vy += (d.hy - d.y) * activeSpring;
+            d.vx *= d.damping;
+            d.vy *= d.damping;
+            d.x += d.vx;
+            d.y += d.vy;
+
+            d.vz += (0 - d.z) * 0.12;
+            d.vz *= 0.82;
+            d.z = Math.max(-1.1, Math.min(1.4, d.z + d.vz));
+
+            const depthScale = 1 + d.z * 0.34;
+            const targetScale = (1 + myBand * 0.52 + myFlux * 0.9) * depthScale;
+            d.vScale += (targetScale - d.scale) * 0.22;
+            d.vScale *= 0.74;
+            d.scale = Math.max(0.42, Math.min(2.45, d.scale + d.vScale));
+
+            // Render Particle (Sleek velocity-stretched kinetic droplet when flying fast!)
+            const speed = Math.hypot(d.vx, d.vy);
+            const displacement = Math.hypot(d.x - d.hx, d.y - d.hy);
+            const r = baseDotR * d.scale;
+
+            if (displacement > 10 && d.isContour && airborneSparks.length < 64) {
+              airborneSparks.push(d);
+            }
+
+            const alpha = Math.max(0.28, Math.min(1, 0.94 + d.z * 0.22));
+            const energyMix = Math.min(
+              1,
+              Math.max(0, displacement / 26 + (d.scale - 1.18) * 0.85),
+            );
+
+            if (energyMix > 0.06 && settings.accentColor !== 'graphite') {
+              const cr = Math.round(baseInk[0] + (accentRgb[0] - baseInk[0]) * energyMix);
+              const cg = Math.round(baseInk[1] + (accentRgb[1] - baseInk[1]) * energyMix);
+              const cb = Math.round(baseInk[2] + (accentRgb[2] - baseInk[2]) * energyMix);
+              ctx.fillStyle = `rgba(${cr}, ${cg}, ${cb}, ${alpha.toFixed(3)})`;
+            } else {
+              ctx.fillStyle = `rgba(${baseInk[0]}, ${baseInk[1]}, ${baseInk[2]}, ${alpha.toFixed(3)})`;
+            }
+
+            if (speed > 1.75) {
+              // Motion-aligned capsule droplet for silky 120fps kinetic trails
+              const tail = Math.min(r * 3.4, speed * 1.35);
+              const ux = d.vx / speed;
+              const uy = d.vy / speed;
+              ctx.strokeStyle = ctx.fillStyle;
+              ctx.lineWidth = r * 1.92;
+              ctx.lineCap = 'round';
+              ctx.beginPath();
+              ctx.moveTo(d.x - ux * tail, d.y - uy * tail);
+              ctx.lineTo(d.x, d.y);
+              ctx.stroke();
+            } else {
+              ctx.beginPath();
+              ctx.arc(d.x, d.y, r, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+
+          // Delicate constellation filaments linking nearby airborne spark particles on beat drops
+          if (airborneSparks.length > 2) {
+            ctx.lineWidth = 0.75;
+            for (let a = 0; a < airborneSparks.length; a++) {
+              const pa = airborneSparks[a];
+              for (let b = a + 1; b < airborneSparks.length; b++) {
+                const pb = airborneSparks[b];
+                const dx = pa.x - pb.x;
+                const dy = pa.y - pb.y;
+                const d2 = dx * dx + dy * dy;
+                if (d2 < 960) {
+                  const linkAlpha = (1 - Math.sqrt(d2) / 31) * 0.24;
+                  ctx.strokeStyle =
+                    settings.accentColor !== 'graphite'
+                      ? `rgba(${accentRgb[0]}, ${accentRgb[1]}, ${accentRgb[2]}, ${linkAlpha.toFixed(3)})`
+                      : `rgba(${baseInk[0]}, ${baseInk[1]}, ${baseInk[2]}, ${linkAlpha.toFixed(3)})`;
+                  ctx.beginPath();
+                  ctx.moveTo(pa.x, pa.y);
+                  ctx.lineTo(pb.x, pb.y);
+                  ctx.stroke();
+                }
+              }
+            }
+          }
+
+          pointer.vx *= 0.85;
+          pointer.vy *= 0.85;
+          ctx.restore();
+        }
+      }
+
+      rafId = requestAnimationFrame(tick);
     };
-    rafId = requestAnimationFrame(tickAudio);
+    rafId = requestAnimationFrame(tick);
 
     return () => {
-      clearInterval(t);
+      clearInterval(quipTimer);
       cancelAnimationFrame(rafId);
+      ro.disconnect();
       if (unlistenPcAudio) unlistenPcAudio();
       void ipc.setAudioLoopbackActive(false);
     };
@@ -192,986 +744,586 @@
   function submitQuickSearch(e: SubmitEvent) {
     e.preventDefault();
     const q = quickInput.trim();
-    if (!q) return;
+    if (!q) {
+      inputEl?.focus();
+      return;
+    }
     sound.playWake();
     onNavigateUrl(q);
     quickInput = '';
   }
 </script>
 
-<div class="organic-home">
-  <div class="home-scroll">
-    <div class="home-center">
-      <!-- Clean Apple Emblem + Typography Hero -->
-      <header class="hero-block animate-enter">
-        <div class="hero-emblem">
-          <GatewayLogo size={38} framed={true} />
-        </div>
-        <h1 class="gateway-title">GATEWAY</h1>
-        <p class="hero-sub">Navigation privée isolée · Zéro trace locale</p>
-      </header>
+<div class="gallery-home">
+  <div class="gallery-stage">
+    <!-- 1. Kick-Reactive Full Dot-Matrix GATEWAY Logo -->
+    <!-- svelte-ignore a11y_click_events_have_key_events -->
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div
+      class="wordmark-wrap animate-enter"
+      bind:this={wordmarkWrapEl}
+      onpointermove={handlePointerMove}
+      onpointerleave={handlePointerLeave}
+      onclick={triggerManualKick}
+      title="GATEWAY — Reactive to PC music kicks (click to pulse)"
+    >
+      <canvas class="dot-wordmark" bind:this={canvasEl} aria-label="GATEWAY"></canvas>
+    </div>
 
-      <form
-        class="hero-search animate-enter"
-        style="animation-delay: 70ms"
-        onsubmit={submitQuickSearch}
-      >
-        <span class="s-ico"><Icon name="search" size={16} /></span>
+    <!-- 2. Search Bar with Animated Rotating Witty English Placeholders -->
+    <form
+      class="quip-search animate-enter"
+      style="animation-delay: 65ms"
+      onsubmit={submitQuickSearch}
+    >
+      <div class="quip-input-area">
+        {#if quickInput.length === 0}
+          <div class="quip-rotator" aria-hidden="true">
+            {#key quipIndex}
+              <span
+                class="quip-line"
+                in:fly={{ y: 13, duration: 380, easing: cubicOut }}
+                out:fly={{ y: -13, duration: 320, easing: cubicOut }}
+              >
+                {searchQuips[quipIndex]}
+              </span>
+            {/key}
+          </div>
+        {/if}
+
         <input
+          bind:this={inputEl}
           type="text"
           bind:value={quickInput}
           oninput={() => sound.playKeytick()}
-          placeholder="Rechercher en privé ({settings.searchEngine}) ou saisir un site web…"
+          aria-label="Search the web or enter an address"
           spellcheck="false"
           autocomplete="off"
         />
-        {#if quickInput.trim()}
-          <button type="submit" class="go-pill spring-press">Ouvrir</button>
-        {:else}
-          <span class="kbd-chip mono">Ctrl+L</span>
-        {/if}
-      </form>
+      </div>
 
-      <!-- Symmetrical 3 × 2 Apple Widgets Grid -->
-      <section class="widgets-3x2">
-        <!-- 1. Favoris Apple Squircle Widget -->
-        <div class="bento-card widget w-favs animate-enter" style="animation-delay: 130ms">
-          <div class="w-head">
-            <span class="w-kicker"><Icon name="star" size={12.5} /> FAVORIS</span>
-            <span class="w-chip">{favorites.length} sites privés</span>
-          </div>
+      <button type="submit" class="play-submit spring-press" aria-label="Go">
+        <svg width="17" height="17" viewBox="0 0 20 20" fill="currentColor">
+          <path
+            d="M5.4 3.7c0-1.1 1.2-1.8 2.15-1.22l9.3 5.78c.9.56.9 1.88 0 2.44l-9.3 5.78C6.6 17.06 5.4 16.36 5.4 15.26V3.7z"
+          />
+        </svg>
+      </button>
+    </form>
 
-          <div class="favs-grid">
-            {#each favorites as fav}
-              <button
-                type="button"
-                class="fav-btn spring-press"
-                onclick={() => {
-                  sound.playWake();
-                  onNavigateUrl(fav.url);
-                }}
-              >
-                <div class="app-squircle tile-{fav.id}">
-                  {#if fav.id === 'ddg'}
-                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
-                      <circle cx="12" cy="12" r="9" fill="#ffffff" fill-opacity="0.96" />
-                      <path d="M9.5 10.5c0-1.6 1.2-2.8 2.8-2.8 1.5 0 2.7 1.1 2.7 2.6 0 1-.5 1.8-1.2 2.3l2.4 1.1-2.5 1.1c-.4.2-.8.7-.8 1.2V17h-2.4v-2.2c0-1.3-.9-2.2-1-4.3z" fill="#ea580c" />
-                      <circle cx="12.7" cy="9.6" r="0.8" fill="#1e293b" />
-                    </svg>
-                  {:else if fav.id === 'sp'}
-                    <span class="squircle-letter">S</span>
-                  {:else if fav.id === 'wiki'}
-                    <span class="wiki-w">W</span>
-                  {:else if fav.id === 'gh'}
-                    <svg width="26" height="26" viewBox="0 0 24 24" fill="#ffffff">
-                      <path d="M12 2C6.48 2 2 6.58 2 12.23c0 4.52 2.87 8.35 6.84 9.7.5.1.68-.22.68-.49 0-.24-.01-1.04-.01-1.89-2.78.62-3.37-1.21-3.37-1.21-.45-1.18-1.11-1.49-1.11-1.49-.91-.64.07-.62.07-.62 1 .07 1.53 1.06 1.53 1.06.89 1.56 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.36-2.22-.26-4.55-1.14-4.55-5.07 0-1.12.39-2.04 1.03-2.76-.1-.26-.45-1.31.1-2.72 0 0 .84-.27 2.75 1.05A9.3 9.3 0 0 1 12 6.84c.85 0 1.71.12 2.51.35 1.91-1.32 2.75-1.05 2.75-1.05.55 1.41.2 2.46.1 2.72.64.72 1.03 1.64 1.03 2.76 0 3.94-2.34 4.81-4.57 5.06.36.32.68.94.68 1.9 0 1.37-.01 2.47-.01 2.81 0 .27.18.6.69.49A10.22 10.22 0 0 0 22 12.23C22 6.58 17.52 2 12 2Z" />
-                    </svg>
-                  {:else if fav.id === 'mv'}
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2">
-                      <rect x="5" y="10.5" width="14" height="9.5" rx="2.5" fill="#ffffff" fill-opacity="0.92" stroke="none" />
-                      <path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3" stroke="#ffffff" stroke-width="2.2" />
-                      <circle cx="12" cy="15" r="1.4" fill="#16a34a" stroke="none" />
-                    </svg>
-                  {:else if fav.id === 'yt'}
-                    <svg width="26" height="26" viewBox="0 0 24 24">
-                      <rect x="2" y="5.5" width="20" height="13" rx="4" fill="#ef4444" />
-                      <polygon points="10,9 16,12 10,15" fill="#ffffff" />
-                    </svg>
-                  {:else}
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
-                      <path d="M16.37 12.8c-.02-2.16 1.76-3.2 1.84-3.25-1-1.46-2.56-1.66-3.11-1.68-1.32-.14-2.58.78-3.25.78-.68 0-1.71-.76-2.82-.74-1.45.02-2.79.85-3.54 2.15-1.52 2.63-.39 6.52 1.08 8.65.72 1.04 1.58 2.21 2.71 2.17 1.09-.04 1.5-.7 2.82-.7 1.32 0 1.69.7 2.84.68 1.17-.02 1.91-1.06 2.63-2.11.83-1.21 1.17-2.38 1.19-2.44-.03-.01-2.37-.91-2.39-3.51zM14.23 6.54c.6-.73 1-1.74.89-2.75-.86.04-1.91.57-2.53 1.3-.55.64-1.03 1.67-.9 2.66.96.08 1.94-.49 2.54-1.21z" />
-                    </svg>
-                  {/if}
-                </div>
-                <span class="fav-name">{fav.name}</span>
-              </button>
-            {/each}
-          </div>
-        </div>
-
-        <!-- 2. Apple Vibrant Blue Web Shield Widget -->
+    <!-- 3. Six Large Bespoke App Squircles -->
+    <section
+      class="squircles-row animate-enter"
+      style="animation-delay: 120ms"
+      aria-label="Quick Launch"
+    >
+      {#each tiles as tile}
         <button
           type="button"
-          class="bento-card widget w-shield spring-press animate-enter"
-          style="animation-delay: 195ms"
+          class="app-tile tile-{tile.id} spring-press"
+          title={tile.name}
+          aria-label={tile.name}
           onclick={() => {
-            sound.playClick();
-            onOpenInternal('shield');
+            sound.playWake();
+            onNavigateUrl(tile.url);
           }}
         >
-          <div class="w-head">
-            <span class="shield-kicker">
-              <Icon name={adblock.enabled ? 'shield' : 'shield-off'} size={13.5} /> BOUCLIER WEB
-            </span>
-            <span class="shield-pill">{adblock.enabled ? 'Actif' : 'Pause'}</span>
-          </div>
-
-          <div class="shield-main">
-            <span class="shield-num">{adblock.totalBlocked}</span>
-            <div class="shield-text">
-              <strong>requêtes bloquées</strong>
-              <span>{adblock.rulesLoaded.toLocaleString('fr-FR')} règles actives</span>
-            </div>
-          </div>
-
-          <svg class="shield-wave" viewBox="0 0 246 46" preserveAspectRatio="none" aria-hidden="true">
-            <defs>
-              <linearGradient id="shield-area-org" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#ffffff" stop-opacity="0.34" />
-                <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
-              </linearGradient>
-            </defs>
-            <path d={chartData.area} fill="url(#shield-area-org)" />
-            <path d={chartData.line} fill="none" stroke="#ffffff" stroke-width="2" stroke-opacity="0.88" />
-            <circle cx={chartData.endX} cy={chartData.endY} r="3.6" fill="#ffffff" />
-            <circle cx={chartData.endX} cy={chartData.endY} r="7" fill="#ffffff" fill-opacity="0.28" />
-          </svg>
-
-          <div class="shield-foot">
-            <span class="foot-dot"></span>
-            <span>Filtrage multi-cadres & YouTube actif</span>
-          </div>
-        </button>
-
-        <!-- 3. Contrast Night-Glass Tunnel Network + Analog Clock Widget -->
-        <button
-          type="button"
-          class="bento-card widget w-tunnel spring-press animate-enter"
-          style="animation-delay: 260ms"
-          onclick={() => {
-            sound.playClick();
-            onOpenInternal('network');
-          }}
-        >
-          <div class="w-head">
-            <span class="tunnel-kicker">
-              <Icon name={network.config.mode === 'tor' ? 'onion' : 'globe'} size={13} /> TUNNEL RÉSEAU
-            </span>
-            <span class="tunnel-pill">{network.config.enabled ? 'DNS Chiffré' : 'Direct'}</span>
-          </div>
-
-          <div class="tunnel-sub">{tunnelLabel}</div>
-
-          <div class="clock-duo">
-            <div class="apple-dial" aria-hidden="true">
-              {#each Array.from({ length: 12 }) as _, idx}
-                <span class="tick" style="transform: rotate({idx * 30}deg)"></span>
-              {/each}
-              <span class="hand h" style="transform: translateX(-50%) rotate({hourDeg}deg)"></span>
-              <span class="hand m" style="transform: translateX(-50%) rotate({minDeg}deg)"></span>
-              <span class="hand s" style="transform: translateX(-50%) rotate({secDeg}deg)"></span>
-              <span class="dial-dot"></span>
-            </div>
-
-            <div class="clock-copy">
-              <div class="clock-time mono">{timeString}</div>
-              <div class="clock-date">{dateLabel}</div>
-              <div class="tunnel-live">
-                <span class="live-dot"></span>
-                {network.lastExitIp
-                  ? `Sortie ${network.lastExitIp}`
-                  : `${network.dohQueriesHandled} req. DNS · Tunnel actif`}
-              </div>
-            </div>
-          </div>
-        </button>
-
-        <!-- 4. New Widget: 100% Local & Secure Sound-Reactive Studio (Zero Mic · PC Loopback) -->
-        <div class="bento-card widget w-audio animate-enter" style="animation-delay: 325ms">
-          <div class="w-head">
-            <span class="w-kicker">
-              <Icon name={settings.soundEnabled ? 'volume' : 'mute'} size={13} /> STUDIO SONORE
-            </span>
-            <span class="safe-audio-pill">Sans micro · Loopback</span>
-          </div>
-
-          <div class="audio-stage" aria-hidden="true">
-            <div class="audio-glow" style="opacity: {0.22 + (audioEnergy / 100) * 0.65}"></div>
-            <div class="eq-bars">
-              {#each audioBars as hPct}
-                <span
-                  class="eq-bar"
-                  class:lit={audioEnergy > 3}
-                  style="height: {hPct}%; opacity: {0.42 + (hPct / 100) * 0.58}"
-                ></span>
-              {/each}
-            </div>
-          </div>
-
-          <div class="audio-controls">
-            <button
-              type="button"
-              class="audio-mode spring-press"
-              class:active={ambientPreset === 'off'}
-              onclick={() => selectAmbient('off')}
-            >
-              Audio PC
-            </button>
-            <button
-              type="button"
-              class="audio-mode spring-press"
-              class:active={ambientPreset === 'rain'}
-              onclick={() => selectAmbient('rain')}
-            >
-              Pluie douce
-            </button>
-            <button
-              type="button"
-              class="audio-mode spring-press"
-              class:active={ambientPreset === 'ocean'}
-              onclick={() => selectAmbient('ocean')}
-            >
-              Brise
-            </button>
-          </div>
-        </div>
-
-        <!-- 5. Performances & Activity Ring Widget -->
-        <button
-          type="button"
-          class="bento-card widget w-perf spring-press animate-enter"
-          style="animation-delay: 390ms"
-          onclick={() => {
-            sound.playClick();
-            onOpenInternal('settings');
-          }}
-        >
-          <div class="w-head">
-            <span class="w-kicker">
-              <Icon name="gauge" size={13} /> PERFORMANCES
-            </span>
-          </div>
-
-          <div class="perf-body">
-            <div>
-              <div class="perf-val mono">{telemetry.workingSetMb.toFixed(0)} Mo</div>
-              <div class="perf-sub">RAM système réelle</div>
-              <div class="perf-meta">
-                {telemetry.processes.length} processus · {telemetry.sleepingTabs} en veille
-              </div>
-            </div>
-
-            <svg width="48" height="48" viewBox="0 0 48 48" class="ring-svg" aria-hidden="true">
-              <circle cx="24" cy="24" r="18" fill="none" stroke="var(--border-hairline)" stroke-width="4.2" />
-              <circle
-                cx="24"
-                cy="24"
-                r="18"
-                fill="none"
-                stroke="var(--accent)"
-                stroke-width="4.2"
-                stroke-linecap="round"
-                stroke-dasharray={ringCirc}
-                stroke-dashoffset={ringOffset}
-                transform="rotate(-90 24 24)"
+          {#if tile.id === 'github'}
+            <!-- Cosmic Blue/Indigo Glow Spheres + White Octocat -->
+            <span class="gh-orb gh-orb-cyan" aria-hidden="true"></span>
+            <span class="gh-orb gh-orb-blue" aria-hidden="true"></span>
+            <svg class="tile-svg gh-svg" viewBox="0 0 24 24" fill="#ffffff">
+              <path
+                d="M12 2C6.48 2 2 6.58 2 12.23c0 4.52 2.87 8.35 6.84 9.7.5.1.68-.22.68-.49 0-.24-.01-1.04-.01-1.89-2.78.62-3.37-1.21-3.37-1.21-.45-1.18-1.11-1.49-1.11-1.49-.91-.64.07-.62.07-.62 1 .07 1.53 1.06 1.53 1.06.89 1.56 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.36-2.22-.26-4.55-1.14-4.55-5.07 0-1.12.39-2.04 1.03-2.76-.1-.26-.45-1.31.1-2.72 0 0 .84-.27 2.75 1.05A9.3 9.3 0 0 1 12 6.84c.85 0 1.71.12 2.51.35 1.91-1.32 2.75-1.05 2.75-1.05.55 1.41.2 2.46.1 2.72.64.72 1.03 1.64 1.03 2.76 0 3.94-2.34 4.81-4.57 5.06.36.32.68.94.68 1.9 0 1.37-.01 2.47-.01 2.81 0 .27.18.6.69.49A10.22 10.22 0 0 0 22 12.23C22 6.58 17.52 2 12 2Z"
               />
             </svg>
-          </div>
-
-          <div class="perf-foot">
-            <Icon name={vault.unlocked ? 'unlock' : 'lock'} size={12.5} />
-            <span>Coffre Argon2id · {vault.entryCount} accès</span>
-          </div>
+          {:else if tile.id === 'youtube'}
+            <!-- Vibrant YouTube Red + Crisp Play Triangle -->
+            <svg class="tile-svg yt-svg" viewBox="0 0 100 100">
+              <polygon points="38,28 74,50 38,72" fill="#ffffff" />
+            </svg>
+          {:else if tile.id === 'duckduckgo'}
+            <!-- DuckDuckGo Terracotta + White Ring + Detailed Dax Duck & Green Bow Tie -->
+            <svg class="tile-svg ddg-svg" viewBox="0 0 120 120" fill="none">
+              <defs>
+                <clipPath id="ddg-ring-clip">
+                  <circle cx="60" cy="60" r="45" />
+                </clipPath>
+              </defs>
+              <circle cx="60" cy="60" r="46" stroke="#ffffff" stroke-width="3.2" />
+              <g clip-path="url(#ddg-ring-clip)">
+                <!-- White head & neck -->
+                <path
+                  d="M36 110 C35 84 37 64 41 47 C44 33 54 27 64 31 C73 35 76 46 74 59 C72 72 74 90 79 110 Z"
+                  fill="#ffffff"
+                />
+                <!-- Tuft feathers on top -->
+                <path
+                  d="M49 30 C45 23 49 20 55 26 C54 20 59 19 62 27"
+                  stroke="#ffffff"
+                  stroke-width="3.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+                <!-- Eyes & eyebrows -->
+                <ellipse cx="52" cy="46" rx="2.3" ry="3.1" fill="#1d3557" />
+                <ellipse cx="66" cy="45" rx="2.2" ry="3" fill="#1d3557" />
+                <circle cx="51.3" cy="44.8" r="0.8" fill="#ffffff" />
+                <circle cx="65.3" cy="43.8" r="0.8" fill="#ffffff" />
+                <path d="M47.5 39.5 Q52 37 55.5 39.5" stroke="#1d3557" stroke-width="1.8" stroke-linecap="round" />
+                <path d="M62.5 38.5 Q66.5 36.5 69.5 39" stroke="#1d3557" stroke-width="1.8" stroke-linecap="round" />
+                <!-- Golden smiling duck bill -->
+                <path
+                  d="M58 53 C67 49 81 51 92 49 C96 48.5 97 53 90 57 C82 61 72 60 65 61 C72 64 81 64 87 62 C89 64.5 83 70 72 70 C62 70 55 64 56 57 Z"
+                  fill="#f7a61c"
+                />
+                <path
+                  d="M62 59.5 C71 61.5 80 60.5 87 57"
+                  stroke="#c96e08"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                />
+                <!-- Green Bow Tie -->
+                <path d="M47 84 L60 90 L47 97 Z" fill="#65b741" />
+                <path d="M74 82 L60 90 L74 96 Z" fill="#65b741" />
+                <rect x="57" y="86.5" width="6.5" height="7" rx="2.2" fill="#4e992d" />
+              </g>
+            </svg>
+          {:else if tile.id === 'mullvad'}
+            <!-- Mullvad VPN Navy Badge + Mole in Yellow Hard Hat + Circular Motto -->
+            <svg class="tile-svg mv-svg" viewBox="0 0 140 140" fill="none">
+              <defs>
+                <path id="mv-top-arc" d="M 24,72 A 46,46 0 1,1 116,72" />
+                <path id="mv-bot-arc" d="M 28,80 A 44,44 0 0,0 112,80" />
+              </defs>
+              <!-- Mole body -->
+              <path
+                d="M49 98 C49 76 57 60 71 60 C85 60 92 75 93 98 C82 103 60 103 49 98 Z"
+                fill="#b87333"
+              />
+              <!-- Snout pointing top-left -->
+              <path
+                d="M58 64 C47 61 38 56 36 52 C35 49 41 47 52 50 C60 52 66 56 69 62 Z"
+                fill="#c68342"
+              />
+              <!-- Pink nose tip -->
+              <circle cx="36.5" cy="51" r="2.8" fill="#e5989b" />
+              <!-- Smile / mouth crease -->
+              <path d="M47 61 Q54 64 58 62" stroke="#5c3310" stroke-width="1.8" stroke-linecap="round" />
+              <!-- Yellow Hard Hat -->
+              <path
+                d="M55 52 C57 37 73 32 86 40 C96 46 98 58 93 65 L52 54 Z"
+                fill="#f4c418"
+              />
+              <path
+                d="M49 52 L95 66"
+                stroke="#d9a406"
+                stroke-width="3.4"
+                stroke-linecap="round"
+              />
+              <!-- Headlamp on hard hat -->
+              <ellipse cx="60" cy="44" rx="3.4" ry="4.4" transform="rotate(-15 60 44)" fill="#ffffff" stroke="#3d405b" stroke-width="1.6" />
+              <!-- Circular Badge Typography & Arcs -->
+              <text fill="#ffffff" font-size="7.3" font-weight="700" letter-spacing="1.25">
+                <textPath href="#mv-top-arc" startOffset="50%" text-anchor="middle">
+                  PRIVACY IS A UNIVERSAL RIGHT
+                </textPath>
+              </text>
+              <path d="M27 77 A 45 45 0 0 0 38 99" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" />
+              <path d="M113 77 A 45 45 0 0 1 102 99" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" />
+              <text x="70" y="114" fill="#ffffff" font-size="8.2" font-weight="800" letter-spacing="1.3" text-anchor="middle">
+                MULLVAD VPN
+              </text>
+            </svg>
+          {:else if tile.id === 'claude'}
+            <!-- Claude Terracotta + Organic White Starburst Emblem -->
+            <svg class="tile-svg claude-svg" viewBox="0 0 120 120">
+              <g transform="translate(60, 60)" fill="#ffffff">
+                {#each [
+                  { a: 0, len: 39, w: 7.4 },
+                  { a: 31, len: 35, w: 6.6 },
+                  { a: 60, len: 40, w: 7.6 },
+                  { a: 92, len: 34, w: 6.8 },
+                  { a: 123, len: 39, w: 7.4 },
+                  { a: 152, len: 36, w: 6.8 },
+                  { a: 183, len: 38, w: 7.2 },
+                  { a: 214, len: 40, w: 7.6 },
+                  { a: 245, len: 35, w: 6.6 },
+                  { a: 274, len: 39, w: 7.4 },
+                  { a: 304, len: 36, w: 6.8 },
+                  { a: 332, len: 38, w: 7.2 },
+                ] as ray}
+                  <path
+                    d="M 0,-2 C {ray.w * 0.36},{-ray.len * 0.45} {ray.w * 0.52},{-ray.len * 0.86} 0,{-ray.len} C {-ray.w * 0.52},{-ray.len * 0.86} {-ray.w * 0.36},{-ray.len * 0.45} 0,-2 Z"
+                    transform="rotate({ray.a})"
+                  />
+                {/each}
+                <circle cx="0" cy="0" r="10.5" />
+              </g>
+            </svg>
+          {:else if tile.id === 'chatgpt'}
+            <!-- ChatGPT Obsidian Constellation Mesh + White OpenAI Blossom Knot -->
+            <svg class="tile-svg gpt-mesh" viewBox="0 0 120 120" aria-hidden="true">
+              <g stroke="rgba(255,255,255,0.16)" stroke-width="0.7">
+                <line x1="0" y1="22" x2="120" y2="54" />
+                <line x1="0" y1="78" x2="120" y2="18" />
+                <line x1="18" y1="0" x2="96" y2="120" />
+                <line x1="88" y1="0" x2="14" y2="120" />
+                <line x1="0" y1="104" x2="120" y2="88" />
+                <line x1="46" y1="0" x2="52" y2="120" />
+                <line x1="104" y1="0" x2="72" y2="120" />
+                <line x1="0" y1="46" x2="120" y2="112" />
+              </g>
+              <g fill="rgba(255,255,255,0.42)">
+                <circle cx="21" cy="28" r="1.3" />
+                <circle cx="48" cy="19" r="1.1" />
+                <circle cx="93" cy="26" r="1.4" />
+                <circle cx="102" cy="68" r="1.2" />
+                <circle cx="84" cy="98" r="1.3" />
+                <circle cx="28" cy="94" r="1.4" />
+                <circle cx="15" cy="64" r="1.1" />
+              </g>
+            </svg>
+            <svg class="tile-svg gpt-knot" viewBox="0 0 24 24" fill="#ffffff">
+              <path
+                d="M22.282 9.821a5.985 5.985 0 0 0-.516-4.91 6.046 6.046 0 0 0-6.51-2.9A6.065 6.065 0 0 0 4.981 4.18a5.985 5.985 0 0 0-3.998 2.9 6.046 6.046 0 0 0 .743 7.097 5.98 5.98 0 0 0 .51 4.911 6.051 6.051 0 0 0 6.515 2.9A5.985 5.985 0 0 0 13.26 24a6.056 6.056 0 0 0 5.772-4.206 5.99 5.99 0 0 0 3.997-2.9 6.056 6.056 0 0 0-.747-7.073zM13.26 22.43a4.476 4.476 0 0 1-2.876-1.04l.141-.081 4.779-2.758a.795.795 0 0 0 .392-.681v-6.737l2.02 1.168a.071.071 0 0 1 .038.052v5.583a4.504 4.504 0 0 1-4.494 4.494zM3.6 18.304a4.47 4.47 0 0 1-.535-3.014l.142.085 4.783 2.759a.771.771 0 0 0 .78 0l5.843-3.369v2.332a.08.08 0 0 1-.033.062L9.74 19.95a4.5 4.5 0 0 1-6.14-1.646zM2.34 7.896a4.485 4.485 0 0 1 2.366-1.973V11.6a.766.766 0 0 0 .388.676l5.815 3.355-2.02 1.168a.076.076 0 0 1-.071 0l-4.83-2.786A4.504 4.504 0 0 1 2.34 7.872zm16.597 3.855-5.833-3.387L15.119 7.2a.076.076 0 0 1 .071 0l4.83 2.791a4.494 4.494 0 0 1-.676 8.105v-5.678a.79.79 0 0 0-.407-.667zm2.01-3.023-.141-.085-4.774-2.782a.776.776 0 0 0-.785 0L9.409 9.23V6.897a.066.066 0 0 1 .028-.061l4.83-2.787a4.5 4.5 0 0 1 6.68 4.66zm-12.64 4.135-2.02-1.164a.08.08 0 0 1-.038-.057V6.075a4.5 4.5 0 0 1 7.375-3.453l-.142.08-4.778 2.758a.795.795 0 0 0-.393.681zm1.097-2.365 2.602-1.5 2.607 1.5v2.999l-2.597 1.5-2.607-1.5Z"
+              />
+            </svg>
+          {/if}
         </button>
-
-        <!-- 6. Session Security + Embedded Volatile Notes Widget -->
-        <div class="bento-card widget w-security animate-enter" style="animation-delay: 455ms">
-          <div class="w-head">
-            <span class="sec-kicker">
-              <Icon name="lock" size={12.5} /> SÉCURITÉ DE SESSION
-            </span>
-          </div>
-
-          <div class="notes-mini-box">
-            <div class="notes-mini-hdr">Notes de session (Volatil · RAM)</div>
-            <textarea
-              bind:value={scratchNotes}
-              oninput={() => sound.playKeytick()}
-              spellcheck="false"
-              aria-label="Notes volatiles de session"
-            ></textarea>
-          </div>
-
-          <button
-            type="button"
-            class="sec-purge-btn spring-press"
-            onclick={() => {
-              sound.playToggle(false);
-              onBurnSession();
-            }}
-          >
-            <Icon name="reload" size={14} />
-            <span>Purger la session</span>
-          </button>
-
-          <p class="sec-foot">
-            Zéro trace locale · Données chiffrées en mémoire vive
-          </p>
-        </div>
-      </section>
-    </div>
+      {/each}
+    </section>
   </div>
+
+  <!-- Subtle Bottom-Right Version Watermark -->
+  <button
+    type="button"
+    class="release-tag"
+    title="Open GATEWAY Settings"
+    onclick={() => {
+      sound.playClick();
+      onOpenInternal('settings');
+    }}
+  >
+    Release 0.3.1
+  </button>
 </div>
 
 <style>
-  .organic-home {
+  .gallery-home {
     position: relative;
-    height: 100%;
-    overflow: hidden;
-  }
-
-  /* Centered vertically and comfortably lowered inside viewport */
-  .home-scroll {
+    width: 100%;
     height: 100%;
     overflow-y: auto;
+    overflow-x: hidden;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 46px 48px 24px;
+    padding: 28px clamp(44px, 5.8vw, 96px) 44px;
   }
 
-  .home-center {
+  .gallery-stage {
     width: 100%;
-    max-width: 1100px;
+    max-width: 1240px;
     margin: auto;
     display: flex;
     flex-direction: column;
-    align-items: center;
-    gap: 20px;
-    padding-top: 10px;
+    align-items: flex-start;
   }
 
-  /* Minimalist Apple Hero */
-  .hero-block {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-    gap: 8px;
+  /* 1. Full-Dots Autonomous Particle GATEWAY Wordmark (Open bleed canvas so particles soar freely) */
+  .wordmark-wrap {
+    position: relative;
+    width: min(100%, 630px);
+    height: 124px;
+    cursor: pointer;
+    margin-left: -4px;
+    margin-bottom: 12px;
+    user-select: none;
+    overflow: visible;
+    z-index: 6;
   }
 
-  .hero-emblem {
-    transition: transform 0.6s var(--spring-slime);
+  .dot-wordmark {
+    position: absolute;
+    left: -72px;
+    top: -64px;
+    display: block;
+    pointer-events: none;
   }
 
-  .hero-emblem:hover {
-    transform: scale(1.06);
-  }
-
-  .gateway-title {
-    font-family: var(--font-display);
-    font-size: 34px;
-    font-weight: 650;
-    letter-spacing: 0.04em;
-    line-height: 1;
-    color: var(--text-primary);
-    text-shadow: 0 2px 18px rgba(255, 255, 255, 0.25);
-  }
-
-  .hero-sub {
-    font-size: 13px;
-    color: var(--text-primary);
-    opacity: 0.78;
-    font-weight: 500;
-  }
-
-  .hero-search {
-    width: 100%;
-    max-width: 540px;
-    height: 44px;
+  /* 2. Floating Search Bar with Rotating Witty Placeholders */
+  .quip-search {
+    position: relative;
+    z-index: 5;
+    width: min(100%, 545px);
+    height: 46px;
+    border-radius: 13px;
+    background: #ffffff;
+    border: 1px solid rgba(11, 11, 12, 0.09);
+    box-shadow:
+      0 4px 16px rgba(11, 11, 12, 0.065),
+      0 1px 3px rgba(11, 11, 12, 0.04);
     display: flex;
     align-items: center;
+    padding: 0 10px 0 18px;
     gap: 10px;
-    padding: 0 8px 0 16px;
-    border-radius: 15px;
-    background: var(--bg-card-elevated);
-    backdrop-filter: blur(26px) saturate(180%);
-    -webkit-backdrop-filter: blur(26px) saturate(180%);
-    border: 1px solid var(--border-hairline);
-    box-shadow: var(--shadow-float);
+    margin-bottom: clamp(36px, 5.2vh, 56px);
     transition:
-      border-color 0.35s ease,
-      box-shadow 0.45s var(--spring-fluid),
-      transform 0.45s var(--spring-slime);
+      box-shadow 0.32s var(--spring-fluid),
+      border-color 0.24s ease,
+      transform 0.36s var(--spring-slime);
   }
 
-  .hero-search:focus-within {
-    border-color: var(--border-active);
-    box-shadow: 0 0 0 4px var(--accent-soft), var(--shadow-panel);
+  :global(:root[data-theme='dark']) .quip-search {
+    background: #161619;
+    border-color: rgba(248, 248, 247, 0.11);
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.42);
+  }
+
+  .quip-search:focus-within {
+    border-color: rgba(11, 11, 12, 0.24);
+    box-shadow:
+      0 10px 28px rgba(11, 11, 12, 0.10),
+      0 1px 3px rgba(11, 11, 12, 0.05);
     transform: translateY(-1px);
   }
 
-  .s-ico {
-    color: var(--text-muted);
-    display: inline-flex;
+  :global(:root[data-theme='dark']) .quip-search:focus-within {
+    border-color: rgba(248, 248, 247, 0.28);
   }
 
-  .hero-search input {
+  .quip-input-area {
+    position: relative;
     flex: 1;
-    min-width: 0;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+  }
+
+  .quip-rotator {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .quip-line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    font-size: 15.5px;
+    font-weight: 450;
+    letter-spacing: -0.012em;
+    color: #56565c;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  :global(:root[data-theme='dark']) .quip-line {
+    color: #96969e;
+  }
+
+  .quip-input-area input {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
     background: transparent;
     border: none;
     outline: none;
-    font-size: 13.5px;
+    font-size: 15.5px;
+    font-weight: 460;
+    letter-spacing: -0.012em;
     color: var(--text-primary);
   }
 
-  .hero-search input::placeholder {
-    color: var(--text-muted);
-  }
-
-  .kbd-chip {
-    font-size: 11px;
-    color: var(--text-muted);
-    padding: 3px 9px;
-    border-radius: 7px;
-    background: var(--bg-input);
-    border: 1px solid var(--border-hairline);
-  }
-
-  .go-pill {
-    padding: 6px 14px;
+  .play-submit {
+    width: 32px;
+    height: 32px;
     border-radius: 9px;
-    background: linear-gradient(135deg, var(--accent-bright), var(--accent-deep));
-    color: #fff;
-    font-size: 12.5px;
-    font-weight: 600;
-  }
-
-  /* 3 × 2 Symmetrical Responsive Apple Widgets */
-  .widgets-3x2 {
-    width: 100%;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 14px;
-    margin-top: 6px;
-  }
-
-  @media (max-width: 1020px) {
-    .widgets-3x2 {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-
-  @media (max-width: 660px) {
-    .widgets-3x2 {
-      grid-template-columns: 1fr;
-    }
-  }
-
-  .widget {
-    padding: 18px 20px;
-    min-height: 212px;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    text-align: left;
-  }
-
-  .w-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-  }
-
-  .w-kicker {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    color: var(--text-secondary);
+    justify-content: center;
+    color: #1c1c1e;
+    flex-shrink: 0;
   }
 
-  .w-chip {
-    font-size: 11px;
-    font-weight: 600;
-    padding: 3px 9px;
-    border-radius: 999px;
-    background: var(--bg-input);
-    color: var(--text-secondary);
-    border: 1px solid var(--border-hairline);
+  :global(:root[data-theme='dark']) .play-submit {
+    color: #f8f8f7;
   }
 
-  /* 1. Favoris Widget */
-  .favs-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 8px 6px;
+  .play-submit:hover {
+    transform: translateX(2px) scale(1.06);
+    color: var(--accent);
+  }
+
+  /* 3. Six Large Bespoke App Squircles */
+  .squircles-row {
     width: 100%;
-    margin-top: 6px;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: clamp(16px, 2.2vw, 28px);
   }
 
-  .fav-btn {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 5px;
-    padding: 5px 2px;
-    border-radius: 12px;
-  }
-
-  .fav-btn:hover {
-    background: var(--bg-pill-hover);
-  }
-
-  .app-squircle {
-    width: 44px;
-    height: 44px;
-    border-radius: 12px;
+  .app-tile {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    border-radius: 22.5%;
+    overflow: hidden;
     display: flex;
     align-items: center;
     justify-content: center;
     box-shadow:
-      0 6px 14px rgba(0, 0, 0, 0.16),
-      inset 0 1px 0 rgba(255, 255, 255, 0.42);
+      0 10px 26px rgba(11, 11, 12, 0.11),
+      0 2px 6px rgba(11, 11, 12, 0.06);
+    transition:
+      transform 0.46s var(--spring-slime),
+      box-shadow 0.42s var(--spring-fluid);
   }
 
-  .tile-ddg {
-    background: linear-gradient(155deg, #fb923c 0%, #ea580c 100%);
-  }
-  .tile-sp {
-    background: linear-gradient(155deg, #60a5fa 0%, #3b5bdb 100%);
-    color: #fff;
-  }
-  .tile-wiki {
-    background: linear-gradient(155deg, #ffffff 0%, #e2e8f0 100%);
-    color: #1e293b;
-  }
-  .tile-gh {
-    background: linear-gradient(155deg, #334155 0%, #111827 100%);
-  }
-  .tile-mv {
-    background: linear-gradient(155deg, #4ade80 0%, #16a34a 100%);
-  }
-  .tile-yt {
-    background: linear-gradient(155deg, #ffffff 0%, #f1f5f9 100%);
-  }
-  .tile-apple {
-    background: linear-gradient(155deg, #f8fafc 0%, #cbd5e1 100%);
-    color: #0f172a;
+  .app-tile:hover {
+    transform: translateY(-6px) scale(1.028);
+    box-shadow:
+      0 20px 38px rgba(11, 11, 12, 0.16),
+      0 4px 10px rgba(11, 11, 12, 0.08);
   }
 
-  .squircle-letter {
-    font-family: var(--font-display);
-    font-size: 21px;
-    font-weight: 700;
+  .app-tile:active {
+    transform: scale(0.965);
   }
 
-  .wiki-w {
-    font-family: Georgia, 'Times New Roman', serif;
-    font-size: 22px;
-    font-weight: 600;
-  }
-
-  .fav-name {
-    font-size: 10.5px;
-    font-weight: 500;
-    color: var(--text-secondary);
-    white-space: nowrap;
-  }
-
-  /* 2. Signature Jewel-Toned Web Shield Widget (Synced to active Accent Palette) */
-  .w-shield {
-    color: #ffffff;
-    background: var(--shield-card-bg);
-    border-color: var(--shield-card-border);
-    box-shadow: var(--shield-card-shadow);
-  }
-
-  .shield-kicker {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    color: rgba(255, 255, 255, 0.94);
-  }
-
-  .shield-pill {
-    padding: 2px 9px;
-    border-radius: 999px;
-    font-size: 11px;
-    font-weight: 650;
-    background: rgba(255, 255, 255, 0.24);
-    color: #fff;
-  }
-
-  .shield-main {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-
-  .shield-num {
-    font-family: var(--font-display);
-    font-size: 40px;
-    font-weight: 700;
-    line-height: 1;
-  }
-
-  .shield-text {
-    display: flex;
-    flex-direction: column;
-    font-size: 12px;
-  }
-
-  .shield-text span {
-    opacity: 0.86;
-    font-size: 11.5px;
-  }
-
-  .shield-wave {
-    width: 100%;
-    height: 44px;
-  }
-
-  .shield-foot {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 11.5px;
-    color: rgba(255, 255, 255, 0.92);
-  }
-
-  .foot-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: #86efac;
-    box-shadow: 0 0 8px #86efac;
-  }
-
-  /* 3. Contrast Night-Glass Tunnel Clock Widget */
-  .w-tunnel {
-    color: #f4f7fc;
-    background: rgba(22, 29, 43, 0.84);
-    border-color: rgba(255, 255, 255, 0.14);
-    box-shadow: 0 12px 32px rgba(10, 14, 24, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.14);
-  }
-
-  .tunnel-kicker {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    color: #a5b4ce;
-  }
-
-  .tunnel-pill {
-    padding: 3px 9px;
-    border-radius: 999px;
-    font-size: 11px;
-    font-weight: 600;
-    background: var(--accent-soft);
-    border: 1px solid var(--border-active);
-    color: var(--accent-bright);
-  }
-
-  .tunnel-sub {
-    font-size: 12px;
-    color: #b7c4da;
-    margin-top: 2px;
-  }
-
-  .clock-duo {
-    display: flex;
-    align-items: center;
-    gap: 15px;
-    margin-top: auto;
-    margin-bottom: auto;
-  }
-
-  .apple-dial {
+  .tile-svg {
     position: relative;
-    width: 82px;
-    height: 82px;
-    border-radius: 50%;
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    flex-shrink: 0;
-  }
-
-  .tick {
-    position: absolute;
-    left: 50%;
-    top: 3px;
-    width: 1.4px;
-    height: 4.5px;
-    margin-left: -0.7px;
-    background: rgba(255, 255, 255, 0.35);
-    transform-origin: 50% 38px;
-  }
-
-  .hand {
-    position: absolute;
-    left: 50%;
-    bottom: 50%;
-    transform-origin: bottom center;
-    border-radius: 99px;
-  }
-
-  .hand.h {
-    width: 2.8px;
-    height: 20px;
-    background: #ffffff;
-  }
-
-  .hand.m {
-    width: 2px;
-    height: 28px;
-    background: #cbd5e1;
-  }
-
-  .hand.s {
-    width: 1.5px;
-    height: 32px;
-    background: var(--accent-bright);
-  }
-
-  .dial-dot {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--accent-bright);
-    transform: translate(-50%, -50%);
-  }
-
-  .clock-copy {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
-
-  .clock-time {
-    font-size: 30px;
-    font-weight: 700;
-    line-height: 1;
-    color: #ffffff;
-  }
-
-  .clock-date {
-    font-size: 12px;
-    color: #cbd5e1;
-    text-transform: capitalize;
-  }
-
-  .tunnel-live {
-    margin-top: 6px;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 11px;
-    color: var(--accent-bright);
-  }
-
-  .live-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--accent-bright);
-  }
-
-  /* 4. 100% Local Reactive Sound Visualizer Widget */
-  .w-audio {
-    gap: 10px;
-  }
-
-  .safe-audio-pill {
-    padding: 2px 8px;
-    border-radius: 999px;
-    font-size: 10.5px;
-    font-weight: 600;
-    background: var(--sage-soft);
-    color: var(--sage);
-  }
-
-  .audio-stage {
-    position: relative;
-    flex: 1;
-    min-height: 88px;
-    border-radius: 14px;
-    background: var(--bg-input);
-    border: 1px solid var(--border-hairline);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 12px 14px;
-    overflow: hidden;
-  }
-
-  .audio-glow {
-    position: absolute;
-    width: 140px;
-    height: 70px;
-    border-radius: 50%;
-    background: radial-gradient(circle, var(--accent-glow) 0%, transparent 72%);
-    filter: blur(18px);
-    transition: opacity 0.4s ease;
+    z-index: 2;
     pointer-events: none;
   }
 
-  .eq-bars {
-    position: relative;
+  /* Tile 1: GitHub Cosmic Indigo */
+  .tile-github {
+    background:
+      radial-gradient(circle at 78% 18%, #1034ff 0%, #06127a 46%, #030516 88%);
+  }
+
+  .gh-orb {
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
     z-index: 1;
+  }
+
+  .gh-orb-cyan {
+    width: 56%;
+    height: 56%;
+    left: -14%;
+    bottom: -18%;
+    background: radial-gradient(circle at 38% 35%, #5effc8 0%, #2b66ff 62%, rgba(8, 16, 84, 0) 100%);
+    opacity: 0.92;
+  }
+
+  .gh-orb-blue {
+    width: 64%;
+    height: 64%;
+    right: -14%;
+    bottom: -24%;
+    background: radial-gradient(circle at 42% 32%, #3a66ff 0%, #161c8c 68%, rgba(4, 6, 28, 0) 100%);
+    opacity: 0.88;
+  }
+
+  .gh-svg {
+    width: 30%;
+    height: 30%;
+  }
+
+  /* Tile 2: YouTube Pure Red */
+  .tile-youtube {
+    background: #ff0000;
+  }
+
+  .yt-svg {
+    width: 54%;
+    height: 54%;
+  }
+
+  /* Tile 3: DuckDuckGo Terracotta */
+  .tile-duckduckgo {
+    background: #de5833;
+  }
+
+  .ddg-svg {
+    width: 84%;
+    height: 84%;
+  }
+
+  /* Tile 4: Mullvad Slate Navy */
+  .tile-mullvad {
+    background: #2b4f73;
+  }
+
+  .mv-svg {
+    width: 86%;
+    height: 86%;
+  }
+
+  /* Tile 5: Claude Warm Clay */
+  .tile-claude {
+    background: #d97757;
+  }
+
+  .claude-svg {
+    width: 78%;
+    height: 78%;
+  }
+
+  /* Tile 6: ChatGPT Obsidian Network */
+  .tile-chatgpt {
+    background: #08080a;
+  }
+
+  .gpt-mesh {
+    position: absolute;
+    inset: 0;
     width: 100%;
-    height: 62px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 4px;
+    height: 100%;
+    z-index: 1;
   }
 
-  .eq-bar {
-    flex: 1;
-    min-height: 8px;
-    border-radius: 999px;
-    background: linear-gradient(180deg, var(--accent-bright), var(--accent-deep));
-    transition: height 0.085s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+  .gpt-knot {
+    width: 48%;
+    height: 48%;
   }
 
-  .eq-bar.lit {
-    box-shadow: 0 0 10px var(--accent-glow);
-  }
-
-  .audio-controls {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
-  }
-
-  .audio-mode {
-    padding: 6px 4px;
-    border-radius: 9px;
-    background: var(--bg-input);
-    border: 1px solid var(--border-hairline);
-    font-size: 11px;
-    font-weight: 550;
-    color: var(--text-secondary);
-  }
-
-  .audio-mode.active {
-    background: var(--accent-soft);
-    border-color: var(--border-active);
-    color: var(--accent-text);
-    font-weight: 650;
-  }
-
-  /* 5. Performance Widget */
-  .perf-body {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-
-  .perf-val {
-    font-family: var(--font-display);
-    font-size: 30px;
-    font-weight: 700;
-    line-height: 1.05;
-    color: var(--text-primary);
-  }
-
-  .perf-sub {
+  /* Subtle Release Tag */
+  .release-tag {
+    position: fixed;
+    right: 26px;
+    bottom: 16px;
     font-size: 12px;
-    font-weight: 600;
+    font-style: italic;
+    color: var(--text-muted);
+    opacity: 0.72;
+    transition: opacity 0.2s ease, color 0.2s ease;
+  }
+
+  .release-tag:hover {
+    opacity: 1;
     color: var(--text-primary);
-    margin-top: 2px;
   }
 
-  .perf-meta {
-    font-size: 11px;
-    color: var(--text-secondary);
-    margin-top: 2px;
+  @media (max-width: 980px) {
+    .squircles-row {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
   }
 
-  .perf-foot {
-    padding-top: 10px;
-    border-top: 1px solid var(--border-hairline);
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 11.5px;
-    color: var(--text-secondary);
-  }
-
-  /* 6. Contrast Session Security + Volatile Notes Widget */
-  .w-security {
-    gap: 10px;
-    color: #f5f7fc;
-    background: rgba(24, 29, 38, 0.84);
-    border-color: rgba(255, 255, 255, 0.14);
-    box-shadow: 0 12px 32px rgba(10, 14, 24, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.14);
-  }
-
-  .sec-kicker {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    color: #cbd5e1;
-  }
-
-  .notes-mini-box {
-    border-radius: 11px;
-    overflow: hidden;
-    background: rgba(217, 155, 30, 0.16);
-    border: 1px solid rgba(245, 185, 58, 0.34);
-    padding: 7px 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .notes-mini-hdr {
-    font-size: 11px;
-    font-weight: 650;
-    color: #fbbf24;
-  }
-
-  .notes-mini-box textarea {
-    width: 100%;
-    height: 54px;
-    resize: none;
-    border: none;
-    background: transparent;
-    outline: none;
-    font-size: 11px;
-    line-height: 1.45;
-    color: rgba(255, 255, 255, 0.88);
-  }
-
-  .sec-purge-btn {
-    width: 100%;
-    padding: 9px 12px;
-    border-radius: 11px;
-    background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
-    color: #fff;
-    font-size: 12.5px;
-    font-weight: 650;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-    box-shadow: 0 4px 14px rgba(22, 163, 74, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.34);
-  }
-
-  .sec-foot {
-    font-size: 10.5px;
-    color: #94a3b8;
-    text-align: center;
+  @media (max-width: 560px) {
+    .squircles-row {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
 </style>

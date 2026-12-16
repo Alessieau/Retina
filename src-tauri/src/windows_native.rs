@@ -134,7 +134,7 @@ pub(crate) fn classify_process_role(
 ) -> (String, String) {
     if pid == root_pid {
         return (
-            "Hôte GATEWAY (Cœur Rust, Coffre & DoH)".to_string(),
+            "GATEWAY Host (Rust Core, Vault & DoH)".to_string(),
             "host".to_string(),
         );
     }
@@ -145,13 +145,13 @@ pub(crate) fn classify_process_role(
         let ptype = rest.split_whitespace().next().unwrap_or("").to_ascii_lowercase();
 
         match ptype.as_str() {
-            "gpu-process" => ("Processus GPU".to_string(), "gpu".to_string()),
+            "gpu-process" => ("GPU Process".to_string(), "gpu".to_string()),
             "crashpad-handler" => ("Crashpad".to_string(), "crashpad".to_string()),
             "renderer" => {
                 if lower.contains("--instant-process") || lower.contains("--extension-process") {
-                    ("Sous-cadre / Service Web".to_string(), "renderer".to_string())
+                    ("Subframe / Web Service".to_string(), "renderer".to_string())
                 } else {
-                    ("Onglet Web (Renderer)".to_string(), "renderer".to_string())
+                    ("Web Tab (Renderer)".to_string(), "renderer".to_string())
                 }
             }
             "utility" => {
@@ -163,28 +163,28 @@ pub(crate) fn classify_process_role(
                 };
                 let sub_lower = sub.to_ascii_lowercase();
                 let label = if sub_lower.contains("networkservice") {
-                    "Utilitaire : Network Service".to_string()
+                    "Utility: Network Service".to_string()
                 } else if sub_lower.contains("storageservice") {
-                    "Utilitaire : Storage Service".to_string()
+                    "Utility: Storage Service".to_string()
                 } else if sub_lower.contains("audioservice") {
-                    "Utilitaire : Audio Service".to_string()
+                    "Utility: Audio Service".to_string()
                 } else if sub_lower.contains("videocapture") {
-                    "Utilitaire : Video Capture".to_string()
+                    "Utility: Video Capture".to_string()
                 } else if sub_lower.contains("datadecoder") {
-                    "Utilitaire : Convertisseur".to_string()
+                    "Utility: Data Decoder".to_string()
                 } else if sub.is_empty() {
-                    "Utilitaire WebView2".to_string()
+                    "WebView2 Utility".to_string()
                 } else {
                     let short = sub.rsplit('.').next().unwrap_or(sub);
-                    format!("Utilitaire : {short}")
+                    format!("Utility: {short}")
                 };
                 (label, "utility".to_string())
             }
-            other if !other.is_empty() => (format!("Processus : {other}"), "utility".to_string()),
-            _ => ("Navigateur WebView2".to_string(), "browser".to_string()),
+            other if !other.is_empty() => (format!("Process: {other}"), "utility".to_string()),
+            _ => ("WebView2 Browser".to_string(), "browser".to_string()),
         }
     } else if exe_name.to_ascii_lowercase().contains("webview2") {
-        ("Navigateur WebView2".to_string(), "browser".to_string())
+        ("WebView2 Browser".to_string(), "browser".to_string())
     } else {
         (exe_name.to_string(), "utility".to_string())
     }
@@ -342,22 +342,22 @@ pub fn copy_secret_with_autoclear(secret: &str, clear_after_seconds: u64) -> Res
 
     let seq_at_copy = unsafe {
         OpenClipboard(Some(HWND(null_mut())))
-            .map_err(|e| format!("Impossible d'ouvrir le presse-papier: {e}"))?;
+            .map_err(|e| format!("Failed to open clipboard: {e}"))?;
         if let Err(e) = EmptyClipboard() {
             let _ = CloseClipboard();
-            return Err(format!("Impossible de vider le presse-papier: {e}"));
+            return Err(format!("Failed to clear clipboard: {e}"));
         }
 
         let hmem = GlobalAlloc(GMEM_MOVEABLE, byte_len).map_err(|e| {
             let _ = CloseClipboard();
-            format!("Allocation mémoire presse-papier échouée: {e}")
+            format!("Clipboard memory allocation failed: {e}")
         })?;
 
         let ptr = GlobalLock(hmem);
         if ptr.is_null() {
             let _ = GlobalFree(Some(hmem));
             let _ = CloseClipboard();
-            return Err("Verrouillage mémoire presse-papier échoué".to_string());
+            return Err("Clipboard memory lock failed".to_string());
         }
         copy_nonoverlapping(utf16.as_ptr() as *const u8, ptr as *mut u8, byte_len);
         let _ = GlobalUnlock(hmem);
@@ -365,7 +365,7 @@ pub fn copy_secret_with_autoclear(secret: &str, clear_after_seconds: u64) -> Res
         if let Err(e) = SetClipboardData(CF_UNICODETEXT_ID, Some(HANDLE(hmem.0))) {
             let _ = GlobalFree(Some(hmem));
             let _ = CloseClipboard();
-            return Err(format!("Écriture presse-papier échouée: {e}"));
+            return Err(format!("Failed to write clipboard data: {e}"));
         }
         let _ = CloseClipboard();
         GetClipboardSequenceNumber()
@@ -405,7 +405,7 @@ mod tests {
             "msedgewebview2.exe",
             r#""C:\Program Files (x86)\...\msedgewebview2.exe" --type=utility --utility-sub-type=network.mojom.NetworkService"#,
         );
-        assert_eq!(role, "Utilitaire : Network Service");
+        assert_eq!(role, "Utility: Network Service");
         assert_eq!(cat, "utility");
 
         let (gpu_role, gpu_cat) = classify_process_role(
@@ -414,7 +414,7 @@ mod tests {
             "msedgewebview2.exe",
             "msedgewebview2.exe --type=gpu-process --gpu-preferences=abc",
         );
-        assert_eq!(gpu_role, "Processus GPU");
+        assert_eq!(gpu_role, "GPU Process");
         assert_eq!(gpu_cat, "gpu");
 
         let (host_role, host_cat) = classify_process_role(100, 100, "gateway-browser.exe", "");

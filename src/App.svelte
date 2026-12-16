@@ -34,7 +34,7 @@
   let tabs = $state<BrowserTab[]>([
     {
       id: 'home-1',
-      title: 'Page de démarrage',
+      title: 'Start Page',
       url: 'gateway://start',
       isInternal: true,
       internalRoute: 'start',
@@ -89,8 +89,9 @@
     sidebarOpen: true,
     sidebarPinned: false,
     accentColor: 'indigo',
-    wallpaperMode: 'frame205',
+    wallpaperMode: 'minimal',
     customWallpaper: '',
+    designEpoch: 2,
   });
 
   let adblock = $state<AdBlockStats>({
@@ -179,16 +180,16 @@
   function getAccentRgb(palette: AppSettings['accentColor'], dark: boolean): [number, number, number] {
     switch (palette) {
       case 'amber':
-        return dark ? [251, 191, 36] : [180, 83, 9];
+        return dark ? [230, 255, 0] : [197, 220, 0];
       case 'emerald':
-        return dark ? [45, 212, 191] : [13, 148, 136];
+        return dark ? [52, 211, 153] : [5, 150, 105];
       case 'plum':
-        return dark ? [251, 113, 133] : [190, 24, 93];
+        return dark ? [167, 139, 250] : [124, 58, 237];
       case 'graphite':
-        return dark ? [148, 163, 184] : [71, 85, 105];
+        return dark ? [248, 248, 247] : [11, 11, 11];
       case 'indigo':
       default:
-        return dark ? [129, 140, 248] : [79, 70, 229];
+        return dark ? [61, 90, 254] : [43, 69, 255];
     }
   }
 
@@ -608,7 +609,7 @@
     const isWeb = Boolean(initialUrl && !initialUrl.startsWith('gateway://'));
     const newTab: BrowserTab = {
       id,
-      title: isWeb ? hostTitleFromUrl(initialUrl!) : 'Page de démarrage',
+      title: isWeb ? hostTitleFromUrl(initialUrl!) : 'Start Page',
       url: initialUrl || 'gateway://start',
       isInternal: !isWeb,
       internalRoute: isWeb ? undefined : 'start',
@@ -643,11 +644,11 @@
     }
 
     const labelMap: Record<InternalRoute, string> = {
-      start: 'Page de démarrage',
-      shield: 'Bouclier Web',
-      vault: 'Coffre Argon2id',
-      network: 'Tunnel Réseau',
-      settings: 'Gestionnaire & Réglages',
+      start: 'Start Page',
+      shield: 'Web Shield',
+      vault: 'Password Vault',
+      network: 'Network & DNS',
+      settings: 'Settings & Memory',
     };
 
     const existing = tabs.find((t) => t.isInternal && t.internalRoute === route);
@@ -660,7 +661,7 @@
       cur.internalRoute = route;
       cur.url = `gateway://${route}`;
       cur.title = labelMap[route];
-      cur.faviconText = route === 'vault' ? 'C' : route === 'shield' ? 'B' : route === 'network' ? 'T' : 'G';
+      cur.faviconText = route === 'vault' ? 'V' : route === 'shield' ? 'S' : route === 'network' ? 'N' : 'G';
       omnibarValue = formatDisplayUrl(cur);
       void ipc.hideAllWebviews();
       return;
@@ -729,7 +730,7 @@
     if (remaining.length === 0) {
       const fresh: BrowserTab = {
         id: `home_${Date.now().toString(36)}`,
-        title: 'Page de démarrage',
+        title: 'Start Page',
         url: 'gateway://start',
         isInternal: true,
         internalRoute: 'start',
@@ -761,7 +762,7 @@
     await ipc.wipeEphemeralData();
     const fresh: BrowserTab = {
       id: `home_${Date.now().toString(36)}`,
-      title: 'Session effacée',
+      title: 'Session Cleared',
       url: 'gateway://start',
       isInternal: true,
       internalRoute: 'start',
@@ -873,14 +874,14 @@
           pressEl.style.setProperty('--press-y', `${py.toFixed(1)}%`);
         }
       }
-      if (target?.closest('button, [role="button"], .bento-card, .tab-row, .bubble-tab, .fav-btn')) {
+      if (target?.closest('button, [role="button"], .bento-card, .tab-row, .app-tile')) {
         const bloom = document.createElement('span');
         bloom.className = 'gateway-leftclick-bloom';
         bloom.style.left = `${e.clientX}px`;
         bloom.style.top = `${e.clientY}px`;
         document.body.appendChild(bloom);
         bloom.addEventListener('animationend', () => bloom.remove(), { once: true });
-        setTimeout(() => bloom.remove(), 500);
+        setTimeout(() => bloom.remove(), 460);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -1044,7 +1045,7 @@
     customWallpaper={settings.customWallpaper}
   />
 
-  <!-- Unified Single-Line Floating Rounded Top Bar -->
+  <!-- Floating Minimalist Studio Top Bar -->
   <header
     class="floating-topbar"
     onmousedown={handleChromeMouseDown}
@@ -1055,48 +1056,46 @@
 
       <button
         type="button"
-        class="nav-pill-btn spring-press"
-        class:active-soft={settings.sidebarPinned}
+        class="quiet-icon-btn spring-press"
+        class:active={settings.sidebarPinned}
         title={settings.sidebarPinned
-          ? 'Mode Statique fixe — Cliquer pour passer en Bulle auto (Ctrl+B)'
-          : 'Mode Bulle auto — Cliquer pour fixer en panneau statique (Ctrl+B)'}
+          ? 'Pinned sidebar — Switch to floating pill (Ctrl+B)'
+          : 'Floating pill — Pin sidebar (Ctrl+B)'}
         onclick={toggleSidebarMode}
       >
-        <Icon name="sidebar" size={14} stroke={2} />
+        <Icon name="sidebar" size={15} stroke={1.85} />
       </button>
 
-      <div class="nav-cluster" role="toolbar" aria-label="Navigation">
+      <div class="nav-arrows" role="toolbar" aria-label="Navigation">
         <button
           type="button"
-          class="cluster-btn spring-press"
+          class="quiet-icon-btn spring-press"
           disabled={!activeTab || activeTab.isInternal || !activeTab.canGoBack}
-          title="Précédent"
+          title="Back"
           onclick={() => {
             sound.playClick();
             if (activeTab) void ipc.goBack(activeTab.id);
           }}
         >
-          <Icon name="back" size={15} stroke={2.15} />
+          <Icon name="back" size={15} stroke={1.95} />
         </button>
-        <span class="cluster-sep" aria-hidden="true"></span>
         <button
           type="button"
-          class="cluster-btn spring-press"
+          class="quiet-icon-btn spring-press"
           disabled={!activeTab || activeTab.isInternal || !activeTab.canGoForward}
-          title="Suivant"
+          title="Forward"
           onclick={() => {
             sound.playClick();
             if (activeTab) void ipc.goForward(activeTab.id);
           }}
         >
-          <Icon name="forward" size={15} stroke={2.15} />
+          <Icon name="forward" size={15} stroke={1.95} />
         </button>
-        <span class="cluster-sep" aria-hidden="true"></span>
         <button
           type="button"
-          class="cluster-btn spring-press"
+          class="quiet-icon-btn spring-press"
           disabled={!activeTab || activeTab.isInternal}
-          title="Recharger"
+          title="Reload"
           onclick={() => {
             sound.playClick(1.06);
             if (activeTab && !activeTab.isInternal) {
@@ -1106,13 +1105,16 @@
             }
           }}
         >
-          <Icon name="reload" size={13.5} stroke={2.1} />
+          <Icon name="reload" size={13.5} stroke={1.95} />
         </button>
       </div>
     </div>
 
     <form class="omnibar" onsubmit={handleOmnibarSubmit}>
-      <span class="omni-ico" class:secure={!activeTab?.isInternal && activeTab?.url.startsWith('https://')}>
+      <span
+        class="omni-ico"
+        class:secure={!activeTab?.isInternal && activeTab?.url.startsWith('https://')}
+      >
         <Icon name={activeTab?.isInternal ? 'search' : 'lock'} size={13} />
       </span>
 
@@ -1122,7 +1124,7 @@
         bind:value={omnibarValue}
         oninput={() => sound.playKeytick()}
         onfocus={() => omnibarEl?.select()}
-        placeholder="Rechercher en privé ({settings.searchEngine}) ou saisir un site web…"
+        placeholder="Search or enter address…"
         spellcheck="false"
         autocomplete="off"
       />
@@ -1131,7 +1133,7 @@
         <button
           type="button"
           class="omni-sleep spring-press"
-          title="Mettre cet onglet en veille (0 Mo RAM)"
+          title="Sleep this tab (0 MB RAM)"
           onclick={() => sleepTabById(activeTab.id)}
         >
           <Icon name="sleep" size={13} />
@@ -1139,7 +1141,7 @@
       {/if}
 
       {#if activeTab?.loading}
-        <div class="omni-progress" transition:fade={{ duration: 150 }}>
+        <div class="omni-progress" transition:fade={{ duration: 140 }}>
           <div class="omni-progress-bar"></div>
         </div>
       {/if}
@@ -1148,85 +1150,47 @@
     <div class="tb-right">
       <button
         type="button"
-        class="ext-btn spring-press"
-        class:active={adblock.enabled}
-        title="Bouclier AdBlock"
+        class="quiet-icon-btn shield-trigger spring-press"
+        title="Web Shield ({adblock.totalBlocked} blocked)"
         onclick={() => {
           sound.playClick();
           openInternalRoute('shield');
         }}
       >
-        <Icon name="shield" size={13.5} />
-        {#if adblock.totalBlocked > 0}
-          <span class="ext-count">{adblock.totalBlocked}</span>
+        <Icon name={adblock.enabled ? 'shield' : 'shield-off'} size={14.5} stroke={1.85} />
+        {#if adblock.enabled}
+          <span class="status-pip"></span>
         {/if}
       </button>
 
       <button
         type="button"
-        class="ext-btn spring-press"
-        class:sage={vault.enabled && vault.unlocked}
-        title="Coffre-fort Argon2id"
-        onclick={() => {
-          sound.playClick();
-          openInternalRoute('vault');
-        }}
+        class="quiet-icon-btn spring-press"
+        title={settings.theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+        onclick={toggleTheme}
       >
-        <Icon name={vault.unlocked ? 'unlock' : 'lock'} size={13.5} />
+        <Icon name={settings.theme === 'light' ? 'moon' : 'sun'} size={14.5} stroke={1.85} />
       </button>
 
       <button
         type="button"
-        class="ext-btn spring-press"
-        class:active={network.config.enabled}
-        title="Tunnel Réseau, DoH & Tor"
-        onclick={() => {
-          sound.playClick();
-          openInternalRoute('network');
-        }}
-      >
-        <Icon name={network.config.mode === 'tor' ? 'onion' : 'globe'} size={13.5} />
-        <span class="ext-label">{tunnelBadgeLabel}</span>
-      </button>
-
-      <button
-        type="button"
-        class="ram-pill mono spring-press"
-        title="Mémoire Windows réelle ({telemetry.workingSetMb.toFixed(1)} Mo) — Gestionnaire des tâches"
+        class="quiet-icon-btn spring-press"
+        title="Settings, Network & Memory ({telemetry.workingSetMb.toFixed(0)} MB)"
         onclick={() => {
           sound.playClick();
           openInternalRoute('settings');
         }}
       >
-        {telemetry.workingSetMb.toFixed(0)} Mo
+        <Icon name="settings" size={14.5} stroke={1.85} />
       </button>
 
       <button
         type="button"
-        class="tb-icon spring-press"
-        title={settings.theme === 'light' ? 'Passer en thème sombre' : 'Passer en thème clair'}
-        onclick={toggleTheme}
-      >
-        <Icon name={settings.theme === 'light' ? 'moon' : 'sun'} size={13.5} />
-      </button>
-
-      <button
-        type="button"
-        class="tb-icon spring-press"
-        class:accent={settings.soundEnabled}
-        title={settings.soundEnabled ? 'Couper les sons' : 'Activer les sons'}
-        onclick={toggleSound}
-      >
-        <Icon name={settings.soundEnabled ? 'volume' : 'mute'} size={13.5} />
-      </button>
-
-      <button
-        type="button"
-        class="nav-pill-btn circle spring-press"
-        title="Nouvel onglet (Ctrl+T)"
+        class="new-tab-pill spring-press"
+        title="New Tab (Ctrl+T)"
         onclick={() => createNewTab()}
       >
-        <Icon name="plus" size={15} stroke={2.1} />
+        <Icon name="plus" size={14.5} stroke={2.1} />
       </button>
     </div>
   </header>
@@ -1248,7 +1212,7 @@
       onmouseleave={handleBubbleLeave}
     >
       <!-- Sleek Clear Glass Pill with Horizontal Indicator Strokes (Internal pages) -->
-      <div class="clear-bubble" aria-label="Barre d'onglets compacte">
+      <div class="clear-bubble" aria-label="Compact tab bar">
         <div class="bubble-lines">
           {#each visibleTabs.slice(0, 8) as tab (tab.id)}
             <button
@@ -1270,7 +1234,7 @@
         <button
           type="button"
           class="bubble-plus-line"
-          title="Nouvel onglet (Ctrl+T)"
+          title="New Tab (Ctrl+T)"
           onclick={() => createNewTab()}
         >
           <span></span><span></span>
@@ -1354,14 +1318,14 @@
         {/key}
       {:else if activeTab?.errorMsg}
         <div class="internal-glass-host panel-shell error-stage" in:fade={{ duration: 180 }}>
-          <h3>Navigation impossible</h3>
+          <h3>Unable to load page</h3>
           <p>{activeTab.errorMsg}</p>
           <button
             type="button"
             class="retry-btn spring-press"
             onclick={() => void navigateCurrentOrUrl(activeTab.url)}
           >
-            Réessayer
+            Try again
           </button>
         </div>
       {:else if activeTab?.loading}
@@ -1373,9 +1337,9 @@
               ? network.config.mode === 'tor'
                 ? 'Tor SOCKS5h'
                 : network.config.mode === 'custom_proxy'
-                  ? 'Tunnel Proxy'
-                  : `DNS chiffré · ${network.config.dohProvider}`
-              : 'Navigation directe'}
+                  ? 'Custom Proxy'
+                  : `Encrypted DNS · ${network.config.dohProvider}`
+              : 'Direct connection'}
           />
         </div>
       {:else}
@@ -1384,13 +1348,13 @@
     </main>
   </div>
 
-  <!-- Custom Apple Translucent Frosted Right-Click Context Menu -->
+  <!-- Floating Satin Right-Click Context Menu -->
   {#if ctxMenu.open}
     <div
       class="ctx-menu glass-surface"
       style="left: {ctxMenu.x}px; top: {ctxMenu.y}px"
       tabindex="-1"
-      out:fade={{ duration: 280 }}
+      out:fade={{ duration: 160 }}
       onclick={(e) => e.stopPropagation()}
       onkeydown={(e) => e.key === 'Escape' && closeContextMenu()}
       role="menu"
@@ -1404,7 +1368,7 @@
         }}
       >
         <Icon name="plus" size={14} />
-        <span>Nouvel onglet</span>
+        <span>New Tab</span>
         <span class="ctx-kbd mono">Ctrl+T</span>
       </button>
 
@@ -1419,7 +1383,7 @@
           }}
         >
           <Icon name="copy" size={14} />
-          <span>Dupliquer l’onglet</span>
+          <span>Duplicate Tab</span>
         </button>
 
         {#if !ctxTargetTab.isInternal}
@@ -1434,7 +1398,7 @@
               }}
             >
               <Icon name="wake" size={14} />
-              <span>Réveiller l’onglet</span>
+              <span>Wake Tab</span>
             </button>
           {:else}
             <button
@@ -1447,7 +1411,7 @@
               }}
             >
               <Icon name="sleep" size={14} />
-              <span>Mettre en veille (0 Mo)</span>
+              <span>Sleep Tab (0 MB)</span>
             </button>
           {/if}
 
@@ -1461,7 +1425,7 @@
             }}
           >
             <Icon name="copy" size={14} />
-            <span>Copier l’adresse</span>
+            <span>Copy Address</span>
           </button>
         {/if}
       {/if}
@@ -1477,7 +1441,7 @@
         }}
       >
         <Icon name="pin" size={14} />
-        <span>{settings.sidebarPinned ? 'Repasser en mode Bulle' : 'Passer en mode Statique (fixe)'}</span>
+        <span>{settings.sidebarPinned ? 'Floating Pill Mode' : 'Pin Sidebar'}</span>
         <span class="ctx-kbd mono">Ctrl+B</span>
       </button>
 
@@ -1490,7 +1454,7 @@
         }}
       >
         <Icon name={settings.theme === 'light' ? 'moon' : 'sun'} size={14} />
-        <span>{settings.theme === 'light' ? 'Passer en thème sombre' : 'Passer en thème clair'}</span>
+        <span>{settings.theme === 'light' ? 'Dark Mode' : 'Light Mode'}</span>
       </button>
 
       <button
@@ -1501,8 +1465,8 @@
           openInternalRoute('settings');
         }}
       >
-        <Icon name="cpu" size={14} />
-        <span>Gestionnaire des tâches</span>
+        <Icon name="settings" size={14} />
+        <span>Settings & Memory</span>
       </button>
 
       {#if ctxTargetTab}
@@ -1517,7 +1481,7 @@
           }}
         >
           <Icon name="close" size={14} />
-          <span>Fermer l’onglet</span>
+          <span>Close Tab</span>
         </button>
       {/if}
     </div>
@@ -1532,25 +1496,26 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    background: var(--bg-paper);
   }
 
-  /* Unified Ultra-Slim Floating Rounded Topbar (no logo, thin satin strip) */
+  /* Floating Studio Top Capsule */
   .floating-topbar {
     position: relative;
     z-index: 30;
-    margin: 5px 8px 0;
-    height: 35px;
-    padding: 0 8px;
-    border-radius: 13px;
+    margin: 10px 18px 0;
+    height: 40px;
+    padding: 0 8px 0 10px;
+    border-radius: 999px;
     background: var(--chrome-float);
-    backdrop-filter: blur(28px) saturate(185%);
-    -webkit-backdrop-filter: blur(28px) saturate(185%);
+    backdrop-filter: blur(26px) saturate(160%);
+    -webkit-backdrop-filter: blur(26px) saturate(160%);
     border: 1px solid var(--border-hairline);
     box-shadow: var(--shadow-float);
     display: grid;
-    grid-template-columns: 1fr minmax(260px, 500px) 1fr;
+    grid-template-columns: 1fr minmax(260px, 480px) 1fr;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     flex-shrink: 0;
   }
 
@@ -1558,7 +1523,7 @@
   .tb-right {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     min-width: 0;
   }
 
@@ -1570,102 +1535,94 @@
     justify-self: end;
   }
 
-  .nav-pill-btn {
-    width: 25px;
-    height: 25px;
-    border-radius: 8px;
+  .nav-arrows {
     display: inline-flex;
     align-items: center;
-    justify-content: center;
-    color: var(--text-primary);
-    background: var(--glass-pill);
-    border: 1px solid var(--border-hairline);
-    box-shadow: var(--shadow-thumb);
+    gap: 2px;
+    margin-left: 2px;
   }
 
-  .nav-pill-btn.circle {
-    border-radius: 999px;
-  }
-
-  .nav-pill-btn.active-soft {
-    background: var(--accent-soft);
-    border-color: var(--border-active);
-    color: var(--accent-text);
-  }
-
-  .nav-pill-btn:hover {
-    border-color: var(--border-hover);
-    background: var(--bg-card-elevated);
-  }
-
-  .nav-cluster {
-    height: 25px;
-    display: inline-flex;
-    align-items: center;
-    border-radius: 999px;
-    background: var(--glass-pill);
-    border: 1px solid var(--border-hairline);
-    box-shadow: var(--shadow-thumb);
-    padding: 0 2px;
-  }
-
-  .cluster-btn {
-    width: 25px;
-    height: 20px;
+  .quiet-icon-btn {
+    position: relative;
+    width: 28px;
+    height: 28px;
     border-radius: 999px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: var(--text-primary);
+    color: var(--text-secondary);
   }
 
-  .cluster-btn:hover:not(:disabled) {
+  .quiet-icon-btn:hover:not(:disabled) {
     background: var(--bg-pill-hover);
+    color: var(--text-primary);
+  }
+
+  .quiet-icon-btn.active {
+    background: var(--accent-soft);
     color: var(--accent-text);
   }
 
-  .cluster-btn:disabled {
-    opacity: 0.36;
+  .quiet-icon-btn:disabled {
+    opacity: 0.26;
     cursor: default;
   }
 
-  .cluster-sep {
-    width: 1px;
-    height: 11px;
-    background: var(--border-hairline);
+  .status-pip {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 4.5px;
+    height: 4.5px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  .new-tab-pill {
+    width: 28px;
+    height: 28px;
+    margin-left: 3px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--text-primary);
+    color: var(--ink-inverse);
+  }
+
+  .new-tab-pill:hover {
+    background: var(--accent);
+    color: var(--accent-on);
   }
 
   .omnibar {
     position: relative;
     justify-self: center;
     width: 100%;
-    max-width: 620px;
-    height: 25px;
+    height: 28px;
     display: flex;
     align-items: center;
-    gap: 7px;
-    padding: 0 9px 0 11px;
+    gap: 8px;
+    padding: 0 10px 0 12px;
     border-radius: 999px;
-    background: var(--glass-pill);
-    border: 1px solid var(--border-hairline);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38);
+    background: var(--bg-input);
     overflow: hidden;
-    transition: border-color 0.28s ease, box-shadow 0.36s var(--spring-fluid), background-color 0.26s ease;
+    transition: background-color 0.24s ease, box-shadow 0.28s var(--spring-fluid);
   }
 
   .omnibar:focus-within {
-    background: var(--bg-card-elevated);
-    border-color: var(--border-active);
-    box-shadow: 0 0 0 3.5px var(--accent-soft);
+    background: var(--bg-panel);
+    box-shadow: 0 0 0 1.5px var(--accent);
   }
 
   .omni-ico {
     color: var(--text-muted);
     display: inline-flex;
+    flex-shrink: 0;
   }
 
   .omni-ico.secure {
-    color: var(--sage);
+    color: var(--text-primary);
   }
 
   .omnibar input {
@@ -1674,7 +1631,7 @@
     background: transparent;
     border: none;
     outline: none;
-    font-size: 12px;
+    font-size: 12.5px;
     color: var(--text-primary);
   }
 
@@ -1683,121 +1640,44 @@
   }
 
   .omni-sleep {
-    width: 20px;
-    height: 20px;
+    width: 22px;
+    height: 22px;
     border-radius: 999px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
 
   .omni-sleep:hover {
-    background: var(--accent-soft);
-    color: var(--accent-text);
+    background: var(--bg-pill-hover);
+    color: var(--text-primary);
   }
 
   .omni-progress {
     position: absolute;
-    left: 0;
-    right: 0;
+    left: 12px;
+    right: 12px;
     bottom: 0;
-    height: 2px;
+    height: 1.5px;
     background: transparent;
     overflow: hidden;
   }
 
   .omni-progress-bar {
-    width: 42%;
+    width: 36%;
     height: 100%;
-    background: linear-gradient(90deg, transparent, var(--accent-bright), var(--accent-deep));
-    animation: omniSweep 1.2s var(--spring-fluid) infinite;
+    background: var(--accent);
+    animation: omniSweep 1.15s var(--spring-fluid) infinite;
   }
 
   @keyframes omniSweep {
     0% {
-      transform: translateX(-100%);
+      transform: translateX(-105%);
     }
     100% {
-      transform: translateX(300%);
+      transform: translateX(310%);
     }
-  }
-
-  .ext-btn {
-    height: 24px;
-    padding: 0 9px;
-    border-radius: 999px;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    color: var(--text-secondary);
-    background: var(--glass-pill);
-    border: 1px solid var(--border-hairline);
-    font-size: 11px;
-    font-weight: 550;
-  }
-
-  .ext-btn:hover {
-    border-color: var(--border-hover);
-    color: var(--text-primary);
-  }
-
-  .ext-btn.active {
-    background: var(--accent-soft);
-    border-color: var(--border-active);
-    color: var(--accent-text);
-  }
-
-  .ext-btn.sage {
-    background: var(--sage-soft);
-    border-color: rgba(48, 209, 88, 0.35);
-    color: var(--sage);
-  }
-
-  .ext-count {
-    font-size: 10.5px;
-    font-weight: 700;
-  }
-
-  .ext-label {
-    font-size: 11px;
-  }
-
-  .ram-pill {
-    height: 24px;
-    padding: 0 8px;
-    border-radius: 999px;
-    font-size: 10.5px;
-    font-weight: 600;
-    color: var(--text-primary);
-    background: var(--glass-pill);
-    border: 1px solid var(--border-hairline);
-  }
-
-  .ram-pill:hover {
-    color: var(--accent-text);
-    border-color: var(--border-active);
-  }
-
-  .tb-icon {
-    width: 24px;
-    height: 24px;
-    border-radius: 999px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--text-secondary);
-    background: var(--glass-pill);
-    border: 1px solid var(--border-hairline);
-  }
-
-  .tb-icon:hover {
-    color: var(--text-primary);
-    border-color: var(--border-hover);
-  }
-
-  .tb-icon.accent {
-    color: var(--accent-text);
   }
 
   /* Workspace */
@@ -1807,25 +1687,30 @@
     flex: 1;
     min-height: 0;
     display: flex;
-    gap: 8px;
-    padding: 8px;
+    gap: 10px;
+    padding: 8px 0 0;
   }
 
   .workspace.web-mode {
     gap: 0;
-    padding: 5px 5px 5px 5px;
+    padding: 6px;
   }
 
-  /* Left Hover-Expanding Clear Glass Bubble Dock (zero gap over webviews when in Bubble mode) */
+  /* Left Hover-Expanding Floating Pill Dock */
   .bubble-dock {
     position: relative;
     z-index: 40;
-    width: 22px;
+    width: 24px;
     flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: width 0.56s var(--spring-slime), margin-right 0.56s var(--spring-slime);
+    transition: width 0.52s var(--spring-slime), margin-left 0.52s var(--spring-slime);
+  }
+
+  .bubble-dock.pinned {
+    margin-left: 14px;
+    margin-bottom: 12px;
   }
 
   .bubble-dock.web-collapsed {
@@ -1836,23 +1721,24 @@
   }
 
   .bubble-dock.expanded:not(.overlay-float) {
-    width: 266px;
+    width: 264px;
   }
 
   .workspace.web-mode .bubble-dock.expanded {
-    margin-right: 6px;
+    margin-right: 8px;
+    margin-bottom: 0;
   }
 
-  /* On internal pages in Bubble mode, dock floats cleanly over left edge so center widgets stay 100% centered */
   .bubble-dock.overlay-float {
     position: absolute;
-    left: 7px;
-    top: 8px;
-    bottom: 8px;
-    width: 22px;
+    left: 12px;
+    top: 10px;
+    bottom: 14px;
+    width: 24px;
     pointer-events: none;
   }
 
+  /* Floating Rounded Satin Pill Handle */
   .clear-bubble {
     position: relative;
     z-index: 2;
@@ -1860,12 +1746,10 @@
     padding: 11px 0;
     border-radius: 999px;
     background: var(--glass-clear);
-    backdrop-filter: blur(18px) saturate(165%);
-    -webkit-backdrop-filter: blur(18px) saturate(165%);
+    backdrop-filter: blur(20px) saturate(160%);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
     border: 1px solid var(--glass-clear-border);
-    box-shadow:
-      0 6px 20px rgba(0, 0, 0, 0.09),
-      inset 0 1px 0 rgba(255, 255, 255, 0.56);
+    box-shadow: var(--shadow-float);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -1874,20 +1758,20 @@
     transform: scale(1);
     pointer-events: auto;
     transition:
-      opacity 0.42s var(--spring-fluid),
-      transform 0.56s var(--spring-slime),
-      border-color 0.4s ease;
+      opacity 0.36s var(--spring-fluid),
+      transform 0.48s var(--spring-slime),
+      border-color 0.3s ease;
   }
 
   .bubble-dock.web-collapsed .clear-bubble,
   .bubble-dock.expanded .clear-bubble {
     opacity: 0;
-    transform: scale(0.76);
+    transform: scale(0.78);
     pointer-events: none;
   }
 
   .clear-bubble:hover {
-    border-color: var(--border-active);
+    border-color: var(--accent);
   }
 
   .bubble-lines {
@@ -1911,16 +1795,16 @@
     height: 2px;
     border-radius: 99px;
     background: var(--text-primary);
-    opacity: 0.42;
+    opacity: 0.38;
     transition:
-      width 0.5s var(--spring-slime),
-      opacity 0.4s ease,
-      background-color 0.4s ease;
+      width 0.42s var(--spring-slime),
+      opacity 0.3s ease,
+      background-color 0.3s ease;
   }
 
   .bubble-line-hit:hover .bubble-line {
     width: 11px;
-    opacity: 0.82;
+    opacity: 0.85;
   }
 
   .bubble-line.active {
@@ -1928,18 +1812,17 @@
     height: 2.5px;
     opacity: 1;
     background: var(--accent);
-    box-shadow: 0 0 8px var(--accent-glow);
   }
 
   .bubble-line.sleeping {
     width: 5px;
-    opacity: 0.24;
+    opacity: 0.2;
   }
 
   .bubble-sep {
-    width: 9px;
+    width: 8px;
     height: 1px;
-    background: var(--glass-clear-border);
+    background: var(--border-dry);
     margin: 1.5px 0;
   }
 
@@ -1950,13 +1833,13 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    opacity: 0.62;
-    transition: opacity 0.38s ease, transform 0.5s var(--spring-slime);
+    opacity: 0.58;
+    transition: opacity 0.25s ease, transform 0.38s var(--spring-slime);
   }
 
   .bubble-plus-line:hover {
     opacity: 1;
-    transform: scale(1.14);
+    transform: scale(1.12);
   }
 
   .bubble-plus-line span {
@@ -1993,7 +1876,7 @@
   .webview-host-slot {
     width: 100%;
     height: 100%;
-    background: var(--bg-frame-solid);
+    background: var(--bg-paper);
   }
 
   .error-stage {
@@ -2003,45 +1886,58 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 10px;
+    gap: 14px;
     text-align: center;
-    padding: 24px;
+    padding: 48px;
+  }
+
+  .error-stage h3 {
+    font-family: var(--font-display);
+    font-size: 28px;
+    letter-spacing: -0.04em;
   }
 
   .error-stage p {
     color: var(--text-secondary);
-    max-width: 420px;
+    max-width: 440px;
+    font-size: 13px;
   }
 
   .retry-btn {
-    padding: 8px 16px;
-    border-radius: 9px;
-    background: linear-gradient(135deg, var(--accent-bright), var(--accent-deep));
-    color: #fff;
+    padding: 9px 20px;
+    border-radius: 999px;
+    background: var(--text-primary);
+    color: var(--ink-inverse);
+    font-size: 12.5px;
     font-weight: 600;
   }
 
-  /* Frosted Translucent Apple Right-Click Context Menu */
+  .retry-btn:hover {
+    background: var(--accent);
+    color: var(--accent-on);
+  }
+
+  /* Floating Satin Context Menu */
   .ctx-menu {
     position: fixed;
     z-index: 9999;
-    width: 234px;
+    width: 228px;
     padding: 6px;
-    border-radius: 15px;
+    border-radius: 16px;
     display: flex;
     flex-direction: column;
     gap: 2px;
     transform-origin: top left;
-    animation: slimePopIn 0.48s var(--spring-slime) both;
+    animation: menuFloatIn 0.28s var(--spring-slime) both;
   }
 
   .ctx-item {
     display: flex;
     align-items: center;
-    gap: 9px;
+    gap: 10px;
     width: 100%;
-    padding: 7px 10px;
-    border-radius: 9px;
+    padding: 8px 11px;
+    border-radius: 10px;
     font-size: 12.5px;
     font-weight: 500;
     color: var(--text-primary);
@@ -2049,8 +1945,7 @@
   }
 
   .ctx-item:hover {
-    background: var(--accent-soft);
-    color: var(--accent-text);
+    background: var(--bg-pill-hover);
   }
 
   .ctx-item.danger {
@@ -2059,7 +1954,6 @@
 
   .ctx-item.danger:hover {
     background: var(--danger-soft);
-    color: var(--danger);
   }
 
   .ctx-kbd {
@@ -2070,7 +1964,7 @@
 
   .ctx-sep {
     height: 1px;
-    margin: 3px 6px;
+    margin: 4px 8px;
     background: var(--border-hairline);
   }
 </style>

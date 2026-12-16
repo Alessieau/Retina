@@ -76,7 +76,7 @@
     e.preventDefault();
     errorMsg = null;
     if (masterPass !== confirmPass) {
-      errorMsg = 'Les deux mots de passe maîtres ne correspondent pas.';
+      errorMsg = 'Master passwords do not match.';
       return;
     }
     busy = true;
@@ -182,7 +182,7 @@
       const sec = await ipc.revealVaultEntry(id);
       await ipc.copySecretWithAutoClear(sec.password, status.clipboardClearSeconds);
       sound.playClick(1.2);
-      infoMsg = `Mot de passe copié — effacement auto du presse-papier dans ${status.clipboardClearSeconds}s.`;
+      infoMsg = `Password copied — clipboard will auto-clear in ${status.clipboardClearSeconds}s.`;
       setTimeout(() => (infoMsg = null), 3600);
     } catch (err) {
       errorMsg = String(err);
@@ -195,7 +195,7 @@
       const sec = await ipc.revealVaultEntry(id);
       await ipc.autofillInTab(activeWebTabId, sec.username, sec.password);
       sound.playUnlock();
-      infoMsg = 'Identifiants injectés dans le formulaire de l’onglet actif.';
+      infoMsg = 'Credentials autofilled into the active tab.';
       setTimeout(() => (infoMsg = null), 3000);
     } catch (err) {
       errorMsg = String(err);
@@ -213,17 +213,17 @@
 <div class="view-wrap">
   <header class="view-head animate-enter">
     <div>
-      <span class="eyebrow">{status.kdfLabel} · {status.cipherLabel}</span>
-      <h1 class="serif-title view-title">Coffre-fort Blindé</h1>
+      <span class="eyebrow">Local Encryption · {status.kdfLabel} · {status.cipherLabel}</span>
+      <h1 class="serif-title view-title">Password Vault</h1>
       <p class="view-sub">
-        Stockage 100 % local zero-knowledge, verrouillage auto ({status.autoLockSeconds}s) et effacement mémoire `zeroize`.
+        Zero-knowledge local storage, automatic locking ({status.autoLockSeconds}s), and `zeroize` memory wiping.
       </p>
     </div>
 
     <div class="head-actions">
       {#if status.unlocked}
         <button type="button" class="pill-btn spring-press" onclick={handleLock}>
-          <Icon name="lock" size={14} /> Verrouiller
+          <Icon name="lock" size={13.5} /> Lock
         </button>
       {/if}
       <button
@@ -232,8 +232,8 @@
         class:active={status.enabled}
         onclick={toggleExtension}
       >
-        <Icon name="key" size={15} />
-        <span>{status.enabled ? 'Extension active' : 'Désactivée'}</span>
+        <Icon name="key" size={14.5} />
+        <span>{status.enabled ? 'Enabled' : 'Disabled'}</span>
       </button>
     </div>
   </header>
@@ -248,53 +248,53 @@
   {#if !status.enabled}
     <div class="bento-card center-card animate-enter">
       <Icon name="lock" size={28} />
-      <h3>Extension Coffre-fort désactivée</h3>
-      <p>Les clés restent chiffrées sur disque et aucune donnée n’est chargée en mémoire.</p>
+      <h3>Password Vault Disabled</h3>
+      <p>Keys remain encrypted on disk and no secrets are loaded into memory.</p>
       <button type="button" class="primary-btn spring-press" onclick={toggleExtension}>
-        Réactiver le coffre
+        Enable Vault
       </button>
     </div>
   {:else if !status.initialized}
     <form class="bento-card auth-card animate-enter" onsubmit={handleInit}>
-      <div class="auth-badge">Première configuration · Zero-Knowledge</div>
-      <h2 class="serif-title">Créer votre mot de passe maître</h2>
+      <div class="auth-badge">First-Time Setup · Zero-Knowledge</div>
+      <h2 class="serif-title">Create Master Password</h2>
       <p class="auth-desc">
-        Il ne quitte jamais votre appareil et dérive votre clé 256 bits via Argon2id. S’il est perdu, le coffre est irrécupérable.
+        Never leaves your device. Derives your 256-bit key via Argon2id — if lost, the vault cannot be recovered.
       </p>
       <input
         type="password"
         bind:value={masterPass}
         oninput={() => sound.playKeytick()}
-        placeholder="Mot de passe maître (8+ caractères)"
+        placeholder="Master password (8+ characters)"
         required
       />
       <input
         type="password"
         bind:value={confirmPass}
         oninput={() => sound.playKeytick()}
-        placeholder="Confirmer le mot de passe maître"
+        placeholder="Confirm master password"
         required
       />
       <button type="submit" class="primary-btn spring-press" disabled={busy}>
-        {busy ? 'Dérivation Argon2id en cours…' : 'Initialiser et sceller le coffre'}
+        {busy ? 'Deriving Argon2id key…' : 'Initialize & Seal Vault'}
       </button>
     </form>
   {:else if !status.unlocked}
     <form class="bento-card auth-card animate-enter" onsubmit={handleUnlock}>
-      <div class="auth-badge">Coffre scellé · {status.entryCount} secret(s)</div>
-      <h2 class="serif-title">Déverrouiller GATEWAY Vault</h2>
+      <div class="auth-badge">Sealed Vault · {status.entryCount} secret{status.entryCount === 1 ? '' : 's'}</div>
+      <h2 class="serif-title">Unlock GATEWAY Vault</h2>
       <p class="auth-desc">
-        Déchiffrement authentifié XChaCha20-Poly1305 uniquement en RAM volatile.
+        Authenticated XChaCha20-Poly1305 decryption strictly in volatile RAM.
       </p>
       <input
         type="password"
         bind:value={masterPass}
         oninput={() => sound.playKeytick()}
-        placeholder="Entrez votre mot de passe maître"
+        placeholder="Enter master password"
         required
       />
       <button type="submit" class="primary-btn spring-press" disabled={busy}>
-        {busy ? 'Déchiffrement…' : 'Déverrouiller'}
+        {busy ? 'Decrypting…' : 'Unlock'}
       </button>
     </form>
   {:else}
@@ -305,36 +305,36 @@
           type="text"
           bind:value={search}
           oninput={() => sound.playKeytick()}
-          placeholder="Filtrer par site ou identifiant…"
+          placeholder="Filter by website or username…"
         />
       </div>
 
       <button type="button" class="primary-btn spring-press" onclick={openNewEntry}>
-        <Icon name="plus" size={14} /> Nouvel identifiant
+        <Icon name="plus" size={14} /> New Credential
       </button>
     </div>
 
     {#if showEditor}
       <form class="bento-card editor-card animate-enter" onsubmit={handleSaveEntry}>
         <div class="editor-grid">
-          <input type="text" bind:value={formTitle} placeholder="Nom du service (ex: Proton)" required />
-          <input type="text" bind:value={formDomain} placeholder="Domaine (ex: account.proton.me)" />
-          <input type="text" bind:value={formUser} placeholder="Email / Identifiant" />
+          <input type="text" bind:value={formTitle} placeholder="Service name (e.g. Proton)" required />
+          <input type="text" bind:value={formDomain} placeholder="Domain (e.g. account.proton.me)" />
+          <input type="text" bind:value={formUser} placeholder="Email / Username" />
           <div class="pass-gen-row">
-            <input type="text" bind:value={formPass} placeholder="Mot de passe" required class="mono" />
-            <button type="button" class="pill-btn spring-press" onclick={handleGenerateIntoForm} title="Générer">
-              <Icon name="sparkles" size={14} /> Générer ({genLen})
+            <input type="text" bind:value={formPass} placeholder="Password" required class="mono" />
+            <button type="button" class="pill-btn spring-press" onclick={handleGenerateIntoForm} title="Generate">
+              <Icon name="sparkles" size={14} /> Generate ({genLen})
             </button>
           </div>
         </div>
         <div class="gen-controls">
-          <label>Longueur ({genLen}) <input type="range" min="12" max="40" bind:value={genLen} /></label>
-          <label class="chk"><input type="checkbox" bind:checked={genSymbols} /> Symboles spéciaux</label>
+          <label>Length ({genLen}) <input type="range" min="12" max="40" bind:value={genLen} /></label>
+          <label class="chk"><input type="checkbox" bind:checked={genSymbols} /> Special symbols</label>
           <div class="editor-btns">
             <button type="button" class="pill-btn spring-press" onclick={() => (showEditor = false)}>
-              Annuler
+              Cancel
             </button>
-            <button type="submit" class="primary-btn spring-press">Enregistrer & Chiffrer</button>
+            <button type="submit" class="primary-btn spring-press">Save & Encrypt</button>
           </div>
         </div>
       </form>
@@ -343,7 +343,7 @@
     <div class="entries-list animate-enter" style="animation-delay: 80ms">
       {#if filteredEntries.length === 0}
         <div class="bento-card empty-vault">
-          Aucun identifiant enregistré. Cliquez sur « Nouvel identifiant » pour en chiffrer un localement.
+          No credentials saved yet. Click “New Credential” to encrypt one locally.
         </div>
       {:else}
         {#each filteredEntries as item (item.id)}
@@ -357,8 +357,8 @@
                 {/if}
               </div>
               <div class="entry-sub">
-                <span>{item.username || 'Sans identifiant'}</span>
-                <span class="strength-bars" title="Force {item.strengthScore}/4">
+                <span>{item.username || 'No username'}</span>
+                <span class="strength-bars" title="Strength {item.strengthScore}/4">
                   {#each [1, 2, 3, 4] as bar}
                     <i class:filled={item.strengthScore >= bar}></i>
                   {/each}
@@ -374,7 +374,7 @@
                 <button
                   type="button"
                   class="icon-action spring-press"
-                  title="Remplir dans l'onglet actif"
+                  title="Autofill in active tab"
                   onclick={() => autofillActive(item.id)}
                 >
                   <Icon name="bolt" size={14} />
@@ -383,7 +383,7 @@
               <button
                 type="button"
                 class="icon-action spring-press"
-                title="Révéler / Masquer"
+                title="Reveal / Hide"
                 onclick={() => toggleReveal(item.id)}
               >
                 <Icon name={revealedMap[item.id] ? 'eye-off' : 'eye'} size={14} />
@@ -391,7 +391,7 @@
               <button
                 type="button"
                 class="icon-action spring-press"
-                title="Copier (effacement auto)"
+                title="Copy (auto-clear)"
                 onclick={() => copyPassword(item.id)}
               >
                 <Icon name="copy" size={14} />
@@ -399,7 +399,7 @@
               <button
                 type="button"
                 class="icon-action danger spring-press"
-                title="Supprimer"
+                title="Delete"
                 onclick={() => deleteEntry(item.id)}
               >
                 <Icon name="trash" size={14} />
@@ -415,34 +415,37 @@
 <style>
   .view-wrap {
     height: 100%;
-    padding: 26px 32px;
+    padding: 34px clamp(32px, 6vw, 88px) 48px;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: 24px;
   }
 
   .view-head {
     display: flex;
     justify-content: space-between;
-    align-items: flex-start;
+    align-items: flex-end;
     gap: 16px;
+    padding-bottom: 8px;
   }
 
   .eyebrow {
-    font-size: 11.5px;
-    color: var(--sage);
+    font-size: 12.5px;
+    color: var(--text-muted);
     font-weight: 500;
   }
 
   .view-title {
-    font-size: 26px;
-    margin: 4px 0;
+    font-size: clamp(2.6rem, 5vw, 4.2rem);
+    letter-spacing: -0.052em;
+    line-height: 0.9;
+    margin: 6px 0 10px;
   }
 
   .view-sub {
     color: var(--text-secondary);
-    font-size: 13px;
+    font-size: 13.5px;
   }
 
   .head-actions {
@@ -455,18 +458,16 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    padding: 8px 15px;
+    padding: 9px 18px;
     border-radius: 999px;
-    background: var(--bg-input);
-    border: 1px solid var(--border-hairline);
+    background: var(--bg-surface);
     font-weight: 600;
-    font-size: 12px;
+    font-size: 12.5px;
   }
 
   .master-toggle.active {
-    background: var(--sage-soft);
-    border-color: rgba(52, 199, 89, 0.45);
-    color: var(--sage);
+    background: var(--text-primary);
+    color: var(--ink-inverse);
   }
 
   .banner {
@@ -516,18 +517,17 @@
 
   .auth-card input,
   .editor-grid input {
-    padding: 10px 13px;
-    border-radius: 10px;
-    background: var(--bg-surface);
-    border: 1px solid var(--border-hairline);
+    padding: 11px 16px;
+    border-radius: 999px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-dry);
     outline: none;
     font-size: 13px;
   }
 
   .auth-card input:focus,
   .editor-grid input:focus {
-    border-color: var(--border-active);
-    box-shadow: 0 0 0 3px var(--accent-soft);
+    border-color: var(--accent);
   }
 
   .primary-btn {
@@ -535,23 +535,32 @@
     align-items: center;
     justify-content: center;
     gap: 7px;
-    padding: 10px 16px;
-    border-radius: 10px;
-    background: linear-gradient(135deg, var(--accent-bright), var(--accent-deep));
-    color: #fff;
+    padding: 11px 20px;
+    border-radius: 999px;
+    background: var(--text-primary);
+    color: var(--ink-inverse);
     font-weight: 600;
     font-size: 12.5px;
+  }
+
+  .primary-btn:hover:not(:disabled) {
+    background: var(--accent);
+    color: var(--accent-on);
   }
 
   .pill-btn {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 8px 13px;
-    border-radius: 10px;
-    background: var(--bg-input);
-    border: 1px solid var(--border-hairline);
+    padding: 9px 16px;
+    border-radius: 999px;
+    background: var(--bg-surface);
     font-size: 12px;
+    font-weight: 500;
+  }
+
+  .pill-btn:hover {
+    background: var(--bg-pill-hover);
   }
 
   .vault-toolbar {
@@ -645,9 +654,9 @@
   .entry-avatar {
     width: 36px;
     height: 36px;
-    border-radius: 10px;
-    background: var(--accent-soft);
-    color: var(--accent-text);
+    border-radius: 50%;
+    background: var(--bg-panel);
+    color: var(--text-primary);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -722,9 +731,8 @@
   .icon-action {
     width: 32px;
     height: 32px;
-    border-radius: 9px;
-    background: var(--bg-input);
-    border: 1px solid var(--border-hairline);
+    border-radius: 999px;
+    background: var(--bg-panel);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -732,8 +740,8 @@
   }
 
   .icon-action:hover {
-    color: var(--text-primary);
-    border-color: var(--border-hover);
+    background: var(--text-primary);
+    color: var(--ink-inverse);
   }
 
   .icon-action.danger:hover {

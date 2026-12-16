@@ -175,4 +175,5 @@ export interface AppSettings {
   accentColor: AccentPalette;
   wallpaperMode: 'frame205' | 'organic' | 'minimal' | 'custom';
   customWallpaper: string;
+  designEpoch?: number;
 }

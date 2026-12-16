@@ -59,7 +59,7 @@
   class:dimmed={!focused && !hovered}
   role="toolbar"
   tabindex="-1"
-  aria-label="Contrôles fenêtre"
+  aria-label="Window controls"
   onmouseenter={() => (hovered = true)}
   onmouseleave={() => (hovered = false)}
   onmousedown={stopDrag}
@@ -67,10 +67,10 @@
   <button
     type="button"
     class="dot close spring-press"
-    title="Fermer"
+    title="Close"
     onmousedown={stopDrag}
     onclick={handleClose}
-    aria-label="Fermer la fenêtre"
+    aria-label="Close window"
   >
     {#if hovered}
       <svg viewBox="0 0 12 12" class="glyph">
@@ -82,10 +82,10 @@
   <button
     type="button"
     class="dot minimize spring-press"
-    title="Réduire"
+    title="Minimize"
     onmousedown={stopDrag}
     onclick={handleMinimize}
-    aria-label="Réduire la fenêtre"
+    aria-label="Minimize window"
   >
     {#if hovered}
       <svg viewBox="0 0 12 12" class="glyph">
@@ -97,10 +97,10 @@
   <button
     type="button"
     class="dot maximize spring-press"
-    title={maximized ? 'Restaurer' : 'Agrandir'}
+    title={maximized ? 'Restore' : 'Maximize'}
     onmousedown={stopDrag}
     onclick={handleMaximize}
-    aria-label={maximized ? 'Restaurer la fenêtre' : 'Agrandir la fenêtre'}
+    aria-label={maximized ? 'Restore window' : 'Maximize window'}
   >
     {#if hovered}
       <svg viewBox="0 0 12 12" class="glyph">
@@ -132,7 +132,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.22);
+    box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.18);
     transition:
       transform 0.25s var(--spring-snappy),
       background-color 0.18s ease,
@@ -140,8 +140,8 @@
   }
 
   .dot:hover {
-    transform: scale(1.12);
-    filter: brightness(0.95);
+    transform: scale(1.1);
+    filter: brightness(0.96);
   }
 
   .close {

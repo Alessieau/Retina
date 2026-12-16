@@ -175,7 +175,7 @@ class GatewaySoundEngine {
     this.ambientMode = 'off';
   }
 
-  // Soft Apple-style damped tactile click
+  // Precision Swiss mechanical tactile click (crisp transient contact + damped body)
   playClick(pitchBoost = 1) {
     const audio = this.ensureContext();
     if (!audio) return;
@@ -183,68 +183,93 @@ class GatewaySoundEngine {
 
     const { ctx, out } = audio;
     const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    const filter = ctx.createBiquadFilter();
 
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(420 * pitchBoost, now);
-    osc.frequency.exponentialRampToValueAtTime(145 * pitchBoost, now + 0.032);
+    // Layer 1: Ultra-short mechanical switch snap (4.5ms high-focus transient)
+    const snap = ctx.createOscillator();
+    const snapFilter = ctx.createBiquadFilter();
+    const snapGain = ctx.createGain();
 
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(1400, now);
+    snap.type = 'triangle';
+    snap.frequency.setValueAtTime(1650 * pitchBoost, now);
+    snap.frequency.exponentialRampToValueAtTime(520 * pitchBoost, now + 0.008);
 
-    gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.18 * this.volume, now + 0.003);
-    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.042);
+    snapFilter.type = 'bandpass';
+    snapFilter.frequency.setValueAtTime(2100 * pitchBoost, now);
+    snapFilter.Q.setValueAtTime(1.5, now);
 
-    osc.connect(filter);
-    filter.connect(gain);
-    gain.connect(out);
+    snapGain.gain.setValueAtTime(0.001, now);
+    snapGain.gain.linearRampToValueAtTime(0.13 * this.volume, now + 0.0012);
+    snapGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.011);
 
-    osc.start(now);
-    osc.stop(now + 0.046);
+    snap.connect(snapFilter);
+    snapFilter.connect(snapGain);
+    snapGain.connect(out);
+
+    // Layer 2: Damped chassis thud (26ms clean low-mid body)
+    const body = ctx.createOscillator();
+    const bodyFilter = ctx.createBiquadFilter();
+    const bodyGain = ctx.createGain();
+
+    body.type = 'sine';
+    body.frequency.setValueAtTime(340 * pitchBoost, now);
+    body.frequency.exponentialRampToValueAtTime(118 * pitchBoost, now + 0.026);
+
+    bodyFilter.type = 'lowpass';
+    bodyFilter.frequency.setValueAtTime(1100, now);
+
+    bodyGain.gain.setValueAtTime(0.001, now);
+    bodyGain.gain.linearRampToValueAtTime(0.17 * this.volume, now + 0.002);
+    bodyGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.032);
+
+    body.connect(bodyFilter);
+    bodyFilter.connect(bodyGain);
+    bodyGain.connect(out);
+
+    snap.start(now);
+    snap.stop(now + 0.013);
+    body.start(now);
+    body.stop(now + 0.035);
   }
 
-  // Crisp subtle key-tick for omnibar/vault typing with natural pitch micro-variation
+  // Precision Swiss editorial typewriter / mechanical micro-tick
   playKeytick() {
     const audio = this.ensureContext();
     if (!audio) return;
 
     const perf = performance.now();
-    if (perf - this.lastKeyAt < 22) return;
+    if (perf - this.lastKeyAt < 20) return;
     this.lastKeyAt = perf;
     this.touchActivity();
 
     const { ctx, out } = audio;
     const now = ctx.currentTime;
-    const jitter = 0.94 + Math.random() * 0.12;
+    const jitter = 0.96 + Math.random() * 0.08;
 
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     const filter = ctx.createBiquadFilter();
 
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(980 * jitter, now);
-    osc.frequency.exponentialRampToValueAtTime(320 * jitter, now + 0.018);
+    osc.frequency.setValueAtTime(1280 * jitter, now);
+    osc.frequency.exponentialRampToValueAtTime(390 * jitter, now + 0.014);
 
     filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(1600 * jitter, now);
-    filter.Q.setValueAtTime(1.8, now);
+    filter.frequency.setValueAtTime(1950 * jitter, now);
+    filter.Q.setValueAtTime(2.1, now);
 
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.1 * this.volume, now + 0.002);
-    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.022);
+    gain.gain.linearRampToValueAtTime(0.095 * this.volume, now + 0.0015);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.018);
 
     osc.connect(filter);
     filter.connect(gain);
     gain.connect(out);
 
     osc.start(now);
-    osc.stop(now + 0.025);
+    osc.stop(now + 0.02);
   }
 
-  // Organic two-step toggle sound
+  // Crisp two-note mechanical detent toggle
   playToggle(active: boolean) {
     const audio = this.ensureContext();
     if (!audio) return;
@@ -252,25 +277,26 @@ class GatewaySoundEngine {
 
     const { ctx, out } = audio;
     const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
+    const notes = active ? [440, 659.25] : [587.33, 392];
 
-    osc.type = 'sine';
-    const startFreq = active ? 360 : 510;
-    const endFreq = active ? 590 : 290;
+    notes.forEach((freq, idx) => {
+      const t0 = now + idx * 0.032;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
 
-    osc.frequency.setValueAtTime(startFreq, now);
-    osc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.075);
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t0);
 
-    gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.16 * this.volume, now + 0.006);
-    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.085);
+      gain.gain.setValueAtTime(0.001, t0);
+      gain.gain.linearRampToValueAtTime(0.13 * this.volume, t0 + 0.003);
+      gain.gain.exponentialRampToValueAtTime(0.0008, t0 + 0.052);
 
-    osc.connect(gain);
-    gain.connect(out);
+      osc.connect(gain);
+      gain.connect(out);
 
-    osc.start(now);
-    osc.stop(now + 0.09);
+      osc.start(t0);
+      osc.stop(t0 + 0.056);
+    });
   }
 
   // Soft liquid pop on new tab / wake

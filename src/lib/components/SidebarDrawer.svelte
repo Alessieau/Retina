@@ -80,19 +80,19 @@
 
   const filterPillIndex = $derived(tabFilter === 'all' ? 0 : tabFilter === 'active' ? 1 : 2);
 
-  function smoothTabCollapse(node: Element, { duration = 320 }: { duration?: number } = {}) {
+  function smoothTabCollapse(node: Element, { duration = 280 }: { duration?: number } = {}) {
     const style = getComputedStyle(node);
-    const height = parseFloat(style.height) || 37;
+    const height = parseFloat(style.height) || 38;
     return {
       duration,
       easing: cubicOut,
       css: (t: number) =>
-        `height: ${(t * height).toFixed(2)}px; min-height: 0; opacity: ${t.toFixed(3)}; transform: translateX(${((1 - t) * -14).toFixed(1)}px) scale(${(0.92 + 0.08 * t).toFixed(3)}); overflow: hidden; padding-top: 0; padding-bottom: 0; margin-top: 0; margin-bottom: 0;`,
+        `height: ${(t * height).toFixed(2)}px; min-height: 0; opacity: ${t.toFixed(3)}; transform: translateX(${((1 - t) * -12).toFixed(1)}px); overflow: hidden; padding-top: 0; padding-bottom: 0; margin-top: 0; margin-bottom: 0;`,
     };
   }
 </script>
 
-<!-- Satin Frosted Navigation Drawer (Persistent in DOM for silky bidirectional open & close) -->
+<!-- Floating Satin Studio Navigation Drawer (Anti-Wireframe, Airy & Quiet) -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <aside
   class="drawer-panel"
@@ -103,26 +103,26 @@
   onmouseleave={onPanelMouseLeave}
 >
   <div class="side-top-bar">
-    <span class="side-top-title">Navigation GATEWAY</span>
+    <span class="side-top-title">Tabs</span>
     <div class="side-top-actions">
       <button
         type="button"
-        class="collapse-pill spring-press"
+        class="icon-pill spring-press"
         class:pinned={sidebarPinned}
         title={sidebarPinned
-          ? 'Passer en mode Bulle auto (Ctrl+B)'
-          : 'Passer en mode Statique fixe (Ctrl+B)'}
+          ? 'Pinned mode — Switch to floating pill (Ctrl+B)'
+          : 'Floating pill — Pin sidebar (Ctrl+B)'}
         onclick={onToggleSidebarMode}
       >
         <Icon name="pin" size={12.5} />
       </button>
       <button
         type="button"
-        class="collapse-pill circle spring-press"
-        title="Nouvel onglet (Ctrl+T)"
+        class="icon-pill contrast spring-press"
+        title="New Tab (Ctrl+T)"
         onclick={onCreateNewTab}
       >
-        <Icon name="plus" size={13} stroke={2.1} />
+        <Icon name="plus" size={13.5} stroke={2.1} />
       </button>
     </div>
   </div>
@@ -138,7 +138,7 @@
         onChangeFilter('all');
       }}
     >
-      Tous
+      All
     </button>
     <button
       type="button"
@@ -149,7 +149,7 @@
         onChangeFilter('active');
       }}
     >
-      Actifs
+      Active
     </button>
     <button
       type="button"
@@ -160,26 +160,26 @@
         onChangeFilter('sleeping');
       }}
     >
-      Veille
+      Sleeping
     </button>
   </div>
 
-  <div class="side-search">
-    <Icon name="search" size={12.5} />
-    <input
-      type="text"
-      value={localQuery}
-      oninput={(e) => {
-        const val = (e.currentTarget as HTMLInputElement).value;
-        localQuery = val;
-        onChangeQuery?.(val);
-        sound.playKeytick();
-      }}
-      placeholder="Rechercher des onglets…"
-    />
-  </div>
-
-  <div class="side-section-label">ONGLETS OUVERTS</div>
+  {#if tabs.length > 3 || localQuery}
+    <div class="side-search">
+      <Icon name="search" size={12.5} />
+      <input
+        type="text"
+        value={localQuery}
+        oninput={(e) => {
+          const val = (e.currentTarget as HTMLInputElement).value;
+          localQuery = val;
+          onChangeQuery?.(val);
+          sound.playKeytick();
+        }}
+        placeholder="Filter tabs…"
+      />
+    </div>
+  {/if}
 
   <div class="tab-list">
     {#each visibleTabs as tab (tab.id)}
@@ -187,9 +187,9 @@
         class="tab-row spring-press"
         class:selected={tab.id === activeTabId}
         class:sleeping={tab.sleeping}
-        animate:flip={{ duration: 340, easing: cubicOut }}
-        in:fly={{ y: 8, duration: 340, easing: cubicOut }}
-        out:smoothTabCollapse={{ duration: 300 }}
+        animate:flip={{ duration: 300, easing: cubicOut }}
+        in:fly={{ y: 8, duration: 280, easing: cubicOut }}
+        out:smoothTabCollapse={{ duration: 260 }}
         role="button"
         tabindex="0"
         onclick={() => onSelectTab(tab.id)}
@@ -202,18 +202,12 @@
         oncontextmenu={(e) => onContextMenuTab?.(e, tab.id)}
         onkeydown={(e) => e.key === 'Enter' && onSelectTab(tab.id)}
       >
-        <div class="tab-badge" class:internal={tab.isInternal}>
-          {tab.faviconText}
-        </div>
+        <span class="tab-dot" class:accent={tab.id === activeTabId}></span>
 
         <div class="tab-meta">
           <span class="tab-title">{tab.title}</span>
           {#if tab.sleeping}
-            <span class="tab-tag">Veille</span>
-          {:else if tab.loading}
-            <span class="tab-tag blue">Chargement</span>
-          {:else if tab.blockedCount > 0}
-            <span class="tab-tag blue">{tab.blockedCount}</span>
+            <span class="tab-state">Asleep</span>
           {/if}
         </div>
 
@@ -222,7 +216,7 @@
             <button
               type="button"
               class="row-btn spring-press"
-              title="Mettre en veille (0 Mo RAM)"
+              title="Sleep tab (0 MB)"
               onclick={(e) => {
                 e.stopPropagation();
                 onSleepTab(tab.id);
@@ -234,7 +228,7 @@
           <button
             type="button"
             class="row-btn close spring-press"
-            title="Fermer l'onglet"
+            title="Close tab"
             onclick={(e) => {
               e.stopPropagation();
               onCloseTab(tab.id);
@@ -248,7 +242,6 @@
   </div>
 
   <div class="side-nav-group">
-    <div class="side-section-label">CONFIDENTIALITÉ</div>
     <button
       type="button"
       class="side-nav-item spring-press"
@@ -258,10 +251,10 @@
         onOpenInternal('shield');
       }}
     >
-      <Icon name="shield" size={14} />
-      <span>Bouclier Web</span>
-      <span class="side-nav-pill mono">{blockedTotal}</span>
+      <span>Web Shield</span>
+      <span class="side-nav-meta">{blockedTotal > 0 ? blockedTotal : 'Active'} ↗</span>
     </button>
+
     <button
       type="button"
       class="side-nav-item spring-press"
@@ -271,12 +264,10 @@
         onOpenInternal('vault');
       }}
     >
-      <Icon name={vaultUnlocked ? 'unlock' : 'lock'} size={14} />
-      <span>Coffre Argon2id</span>
-      <span class="side-nav-pill">{vaultUnlocked ? 'Ouvert' : 'Scellé'}</span>
+      <span>Password Vault</span>
+      <span class="side-nav-meta">{vaultUnlocked ? 'Unlocked' : 'Locked'} ↗</span>
     </button>
 
-    <div class="side-section-label mt">OUTILS & RÉSEAU</div>
     <button
       type="button"
       class="side-nav-item spring-press"
@@ -286,10 +277,10 @@
         onOpenInternal('network');
       }}
     >
-      <Icon name={tunnelMode === 'tor' ? 'onion' : 'globe'} size={14} />
-      <span>Tunnel Réseau</span>
-      <span class="side-nav-pill">{tunnelBadgeLabel}</span>
+      <span>Network & {tunnelMode === 'tor' ? 'Tor' : 'DNS'}</span>
+      <span class="side-nav-meta">{tunnelBadgeLabel} ↗</span>
     </button>
+
     <button
       type="button"
       class="side-nav-item spring-press"
@@ -299,19 +290,9 @@
         onOpenInternal('settings');
       }}
     >
-      <Icon name="settings" size={14} />
-      <span>Paramètres & RAM</span>
-      <span class="side-nav-pill mono">{workingSetMb.toFixed(0)} Mo</span>
+      <span>Settings</span>
+      <span class="side-nav-meta mono">{workingSetMb.toFixed(0)} MB ↗</span>
     </button>
-  </div>
-
-  <div class="side-footer">
-    <button type="button" class="new-tab-link spring-press" onclick={onCreateNewTab}>
-      <Icon name="plus" size={13} /> Nouvel onglet
-    </button>
-    <span class="sleep-summary mono">
-      {workingSetMb.toFixed(0)} Mo · {tabs.filter((t) => t.sleeping).length} veille
-    </span>
   </div>
 </aside>
 
@@ -321,33 +302,33 @@
     left: 0;
     top: 0;
     bottom: 0;
-    width: 266px;
-    padding: 12px 12px 10px;
+    width: 260px;
+    padding: 16px 14px 14px;
     border-radius: 20px;
     background: var(--bg-sidebar);
-    backdrop-filter: blur(36px) saturate(190%);
-    -webkit-backdrop-filter: blur(36px) saturate(190%);
+    backdrop-filter: blur(32px) saturate(165%);
+    -webkit-backdrop-filter: blur(32px) saturate(165%);
     border: 1px solid var(--border-hairline);
     box-shadow: var(--shadow-panel);
     display: flex;
     flex-direction: column;
-    gap: 9px;
+    gap: 12px;
     transform-origin: left center;
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    transform: translateX(-22px) scaleX(0.32) scaleY(0.86);
+    transform: translateX(-18px) scale(0.95);
     will-change: transform, opacity;
     transition:
-      transform 0.68s var(--spring-slime),
-      opacity 0.52s var(--spring-fluid),
-      visibility 0s linear 0.68s;
+      transform 0.54s var(--spring-slime),
+      opacity 0.38s var(--spring-fluid),
+      visibility 0s linear 0.54s;
   }
 
   .drawer-panel.floating-host {
-    left: 2px;
+    left: 4px;
     top: 4px;
-    bottom: 6px;
+    bottom: 8px;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
@@ -356,10 +337,10 @@
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
-    transform: translateX(0) scaleX(1) scaleY(1);
+    transform: translateX(0) scale(1);
     transition:
-      transform 0.68s var(--spring-slime),
-      opacity 0.54s var(--spring-fluid),
+      transform 0.54s var(--spring-slime),
+      opacity 0.38s var(--spring-fluid),
       visibility 0s linear 0s;
   }
 
@@ -367,15 +348,15 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 2px;
+    padding: 0 4px;
   }
 
   .side-top-title {
     font-family: var(--font-display);
-    font-size: 15px;
-    font-weight: 650;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
     color: var(--text-primary);
-    letter-spacing: -0.02em;
   }
 
   .side-top-actions {
@@ -384,52 +365,56 @@
     gap: 5px;
   }
 
-  .collapse-pill {
-    width: 26px;
-    height: 26px;
-    border-radius: 8px;
+  .icon-pill {
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: var(--glass-pill);
-    border: 1px solid var(--border-hairline);
+    background: var(--bg-input);
     color: var(--text-secondary);
   }
 
-  .collapse-pill.circle {
-    border-radius: 999px;
+  .icon-pill:hover {
+    color: var(--text-primary);
+    background: var(--bg-pill-hover);
   }
 
-  .collapse-pill.pinned,
-  .collapse-pill:hover {
-    border-color: var(--border-active);
+  .icon-pill.pinned {
+    background: var(--accent-soft);
     color: var(--accent-text);
   }
 
-  .collapse-pill.pinned {
-    background: var(--accent-soft);
+  .icon-pill.contrast {
+    background: var(--text-primary);
+    color: var(--ink-inverse);
+  }
+
+  .icon-pill.contrast:hover {
+    background: var(--accent);
+    color: var(--accent-on);
   }
 
   .segmented {
     position: relative;
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    padding: 2.5px;
+    padding: 3px;
     border-radius: 999px;
     background: var(--bg-input);
-    border: 1px solid var(--border-hairline);
   }
 
   .seg-thumb {
     position: absolute;
-    top: 2.5px;
-    left: 2.5px;
-    width: calc((100% - 5px) / 3);
-    height: calc(100% - 5px);
+    top: 3px;
+    left: 3px;
+    width: calc((100% - 6px) / 3);
+    height: calc(100% - 6px);
     border-radius: 999px;
-    background: var(--bg-card-elevated);
+    background: var(--bg-panel);
     box-shadow: var(--shadow-thumb);
-    transition: transform 0.62s var(--spring-slime);
+    transition: transform 0.48s var(--spring-slime);
     pointer-events: none;
   }
 
@@ -440,7 +425,7 @@
     font-size: 11.5px;
     font-weight: 500;
     color: var(--text-secondary);
-    transition: color 0.18s ease;
+    transition: color 0.2s ease;
   }
 
   .seg-btn.active {
@@ -451,19 +436,12 @@
   .side-search {
     display: flex;
     align-items: center;
-    gap: 7px;
-    padding: 0 10px;
-    height: 31px;
-    border-radius: 10px;
+    gap: 8px;
+    padding: 0 12px;
+    height: 32px;
+    border-radius: 999px;
     background: var(--bg-input);
     color: var(--text-muted);
-    border: 1px solid var(--border-hairline);
-    transition: border-color 0.2s ease, background-color 0.2s ease;
-  }
-
-  .side-search:focus-within {
-    background: var(--bg-card-elevated);
-    border-color: var(--border-active);
   }
 
   .side-search input {
@@ -476,18 +454,6 @@
     color: var(--text-primary);
   }
 
-  .side-section-label {
-    font-size: 10.5px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    color: var(--text-muted);
-    padding: 2px 4px 0;
-  }
-
-  .side-section-label.mt {
-    margin-top: 6px;
-  }
-
   .tab-list {
     flex: 1;
     min-height: 0;
@@ -498,13 +464,12 @@
   }
 
   .tab-row {
-    height: 37px;
+    height: 38px;
     display: flex;
     align-items: center;
-    gap: 9px;
-    padding: 0 9px;
-    border-radius: 11px;
-    border: 1px solid transparent;
+    gap: 10px;
+    padding: 0 10px 0 12px;
+    border-radius: 999px;
     cursor: pointer;
     flex-shrink: 0;
   }
@@ -515,43 +480,25 @@
 
   .tab-row.selected {
     background: var(--bg-tab-selected);
-    border-color: var(--border-active);
-    box-shadow: var(--shadow-thumb);
-  }
-
-  .tab-row.selected::before {
-    content: '';
-    position: absolute;
-    left: 2px;
-    top: 8px;
-    bottom: 8px;
-    width: 3px;
-    border-radius: 99px;
-    background: linear-gradient(180deg, var(--accent-bright), var(--accent-deep));
-    box-shadow: 0 0 8px var(--accent-glow);
+    color: var(--text-tab-selected);
   }
 
   .tab-row.sleeping {
-    opacity: 0.56;
+    opacity: 0.52;
   }
 
-  .tab-badge {
-    width: 22px;
-    height: 22px;
-    border-radius: 7px;
-    background: var(--bg-input);
-    color: var(--text-secondary);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 11px;
-    font-weight: 650;
+  .tab-dot {
+    width: 5.5px;
+    height: 5.5px;
+    border-radius: 50%;
+    background: var(--text-muted);
+    opacity: 0.45;
     flex-shrink: 0;
   }
 
-  .tab-badge.internal {
-    background: var(--accent-soft);
-    color: var(--accent-text);
+  .tab-dot.accent {
+    background: var(--accent-bright);
+    opacity: 1;
   }
 
   .tab-meta {
@@ -565,24 +512,19 @@
   .tab-title {
     font-size: 12.5px;
     font-weight: 500;
-    color: var(--text-primary);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .tab-tag {
-    font-size: 10px;
-    padding: 1px 6px;
-    border-radius: 999px;
-    background: var(--bg-input);
-    color: var(--text-secondary);
-    flex-shrink: 0;
+  .tab-row.selected .tab-title {
+    font-weight: 600;
   }
 
-  .tab-tag.blue {
-    background: var(--accent-soft);
-    color: var(--accent-text);
+  .tab-state {
+    font-size: 10.5px;
+    opacity: 0.65;
+    flex-shrink: 0;
   }
 
   .tab-actions {
@@ -593,14 +535,7 @@
     transition: opacity 0.16s ease;
   }
 
-  .tab-row:hover .tab-actions {
-    opacity: 1;
-  }
-
-  .tab-row.selected .tab-actions {
-    opacity: 0.72;
-  }
-
+  .tab-row:hover .tab-actions,
   .tab-row.selected:hover .tab-actions {
     opacity: 1;
   }
@@ -608,40 +543,37 @@
   .row-btn {
     width: 22px;
     height: 22px;
-    border-radius: 6px;
+    border-radius: 999px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: var(--text-muted);
+    color: inherit;
+    opacity: 0.65;
   }
 
   .row-btn:hover {
-    background: var(--bg-pill-hover);
-    color: var(--accent-text);
-  }
-
-  .row-btn.close:hover {
-    background: var(--danger-soft);
-    color: var(--danger);
+    opacity: 1;
+    background: rgba(128, 128, 134, 0.22);
   }
 
   .side-nav-group {
     display: flex;
     flex-direction: column;
-    gap: 3px;
-    padding-top: 6px;
+    gap: 2px;
+    padding-top: 10px;
     border-top: 1px solid var(--border-hairline);
   }
 
   .side-nav-item {
-    height: 31px;
-    padding: 0 9px;
-    border-radius: 9px;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 10px;
     display: flex;
     align-items: center;
-    gap: 9px;
+    justify-content: space-between;
+    gap: 8px;
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: 12.5px;
     font-weight: 500;
     text-align: left;
   }
@@ -652,49 +584,13 @@
   }
 
   .side-nav-item.active {
-    background: var(--accent-soft);
-    color: var(--accent-text);
+    color: var(--text-primary);
     font-weight: 600;
-  }
-
-  .side-nav-pill {
-    margin-left: auto;
-    font-size: 10.5px;
-    padding: 1px 6px;
-    border-radius: 999px;
     background: var(--bg-input);
+  }
+
+  .side-nav-meta {
+    font-size: 11.5px;
     color: var(--text-muted);
-  }
-
-  .side-nav-item.active .side-nav-pill {
-    color: var(--accent-text);
-  }
-
-  .side-footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding-top: 8px;
-    border-top: 1px solid var(--border-hairline);
-  }
-
-  .sleep-summary {
-    font-size: 11px;
-    color: var(--text-muted);
-  }
-
-  .new-tab-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 4px 8px;
-    border-radius: 8px;
-    font-size: 12px;
-    font-weight: 550;
-    color: var(--accent-text);
-  }
-
-  .new-tab-link:hover {
-    background: var(--accent-soft);
   }
 </style>

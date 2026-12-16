@@ -25,17 +25,17 @@
   let fileInputEl = $state<HTMLInputElement | null>(null);
 
   const wallpaperModes: Array<{ id: AppSettings['wallpaperMode']; label: string }> = [
-    { id: 'frame205', label: 'Fresque (Frame 205)' },
-    { id: 'organic', label: 'Brume organique' },
-    { id: 'minimal', label: 'Épuré' },
+    { id: 'minimal', label: 'Pure Gallery' },
+    { id: 'organic', label: 'Optical Halo' },
+    { id: 'frame205', label: 'Fresco (Frame 205)' },
   ];
 
   const accentPalettes: Array<{ id: AppSettings['accentColor']; label: string; dot: string }> = [
-    { id: 'indigo', label: 'Saphir Indigo', dot: '#4f46e5' },
-    { id: 'amber', label: 'Cuivre Sienne', dot: '#b45309' },
-    { id: 'emerald', label: 'Sauge Émeraude', dot: '#0d9488' },
-    { id: 'plum', label: 'Rose Boisé', dot: '#be185d' },
-    { id: 'graphite', label: 'Ardoise Titane', dot: '#475569' },
+    { id: 'indigo', label: 'Studio Cobalt', dot: '#2b45ff' },
+    { id: 'amber', label: 'Optical Acid', dot: '#e6ff00' },
+    { id: 'plum', label: 'Lavender', dot: '#a78bfa' },
+    { id: 'emerald', label: 'Emerald', dot: '#10b981' },
+    { id: 'graphite', label: 'Monochrome', dot: '#0b0b0b' },
   ];
 
   async function handleCustomWallpaperPick(e: Event) {
@@ -73,7 +73,7 @@
     { label: '5 min', value: 5 },
     { label: '10 min', value: 10 },
     { label: '15 min', value: 15 },
-    { label: 'Jamais', value: 0 },
+    { label: 'Never', value: 0 },
   ];
 
   const engines: Array<{ id: AppSettings['searchEngine']; label: string }> = [
@@ -96,11 +96,11 @@
 </script>
 
 <div class="view-wrap">
-  <header class="animate-enter">
-    <span class="eyebrow">Apparence · Moniteur Gestionnaire des tâches · Confidentialité</span>
-    <h1 class="serif-title view-title">Réglages & Gestionnaire des tâches</h1>
+  <header class="view-mast animate-enter">
+    <span class="eyebrow">Preferences & Memory Monitor · Release 0.3.1</span>
+    <h1 class="serif-title view-title">Settings</h1>
     <p class="view-sub">
-      Arborescence unifiée « GATEWAY ({telemetry.processes.length}) » à l’image d’Edge, mesure exacte Windows Private Working Set, mise en veille et thèmes.
+      Real Windows Private Working Set inspection ({telemetry.processes.length} processes), zero-byte tab hibernation, and appearance.
     </p>
   </header>
 
@@ -108,10 +108,10 @@
   <section class="bento-card proc-card animate-enter" style="animation-delay: 30ms">
     <div class="proc-head">
       <div>
-        <h3>Gestionnaire des tâches GATEWAY</h3>
+        <h3>GATEWAY Task Manager</h3>
         <p class="card-desc">
-          Chaque processus système et sous-processus WebView2 est inspecté via Win32 (`PrivateWorkingSetSize` = colonne « Mémoire » de Windows).
-          <em>Note : le Gestionnaire des tâches natif de Windows regroupe les moteurs système sous « Microsoft Edge WebView2 » car GATEWAY partage le runtime Windows sans embarquer ~250 Mo de binaire dupliqué.</em>
+          Every host and WebView2 subprocess is measured via Win32 (`PrivateWorkingSetSize` = Windows Task Manager “Memory” column).
+          <em>Note: Windows Task Manager groups shared system engines under “Microsoft Edge WebView2” because GATEWAY shares the OS runtime instead of bundling ~250 MB of duplicate Chromium binaries.</em>
         </p>
       </div>
       <button
@@ -123,16 +123,16 @@
         }}
       >
         <Icon name="reload" size={13} />
-        Actualiser
+        Refresh
       </button>
     </div>
 
     <div class="edge-tree">
       <div class="tree-hdr mono">
-        <span>Nom du processus</span>
-        <span>Statut</span>
-        <span>Mémoire réelle</span>
-        <span>Commit privé</span>
+        <span>Process Name</span>
+        <span>Status</span>
+        <span>Working Set</span>
+        <span>Private Commit</span>
       </div>
 
       <button
@@ -151,13 +151,13 @@
           <strong>GATEWAY ({telemetry.processes.length})</strong>
         </span>
         <span class="tree-stat-badge">
-          <span class="leaf-ico" title="Mode d’efficience actif sur les sous-processus en arrière-plan">
+          <span class="leaf-ico" title="Efficiency Mode active on background subprocesses">
             <Icon name="leaf" size={12} />
           </span>
-          {telemetry.activeWebviews} actives · {telemetry.sleepingTabs} veille
+          {telemetry.activeWebviews} active · {telemetry.sleepingTabs} asleep
         </span>
-        <span class="mono tree-mem-total">{telemetry.workingSetMb.toFixed(1)} Mo</span>
-        <span class="mono tree-mem-muted">{telemetry.privateBytesMb.toFixed(1)} Mo</span>
+        <span class="mono tree-mem-total">{telemetry.workingSetMb.toFixed(1)} MB</span>
+        <span class="mono tree-mem-muted">{telemetry.privateBytesMb.toFixed(1)} MB</span>
       </button>
 
       {#if treeExpanded}
@@ -172,14 +172,14 @@
               <span class="child-status">
                 {#if proc.efficiencyMode}
                   <span class="eff-pill">
-                    <Icon name="leaf" size={11} /> Efficience
+                    <Icon name="leaf" size={11} /> Efficiency
                   </span>
                 {:else}
                   <span class="exe-chip mono">{proc.name}</span>
                 {/if}
               </span>
-              <span class="mono child-mem">{proc.workingSetMb.toFixed(1)} Mo</span>
-              <span class="mono child-priv">{proc.privateBytesMb.toFixed(1)} Mo</span>
+              <span class="mono child-mem">{proc.workingSetMb.toFixed(1)} MB</span>
+              <span class="mono child-priv">{proc.privateBytesMb.toFixed(1)} MB</span>
             </div>
           {/each}
 
@@ -187,15 +187,15 @@
             <div class="tree-child-row sleeping-row">
               <span class="tree-child-name">
                 <span class="role-ico"><Icon name="sleep" size={13} /></span>
-                <span class="role-text">Onglet en veille : {stab.title}</span>
+                <span class="role-text">Sleeping tab: {stab.title}</span>
               </span>
               <span class="child-status">
                 <span class="eff-pill">
-                  <Icon name="leaf" size={11} /> Détruit en RAM
+                  <Icon name="leaf" size={11} /> Freed from RAM
                 </span>
               </span>
-              <span class="mono child-mem sage-txt">0.0 Mo</span>
-              <span class="mono child-priv sage-txt">~{telemetry.sleepingTabs > 0 ? '45+' : '0'} Mo libérés</span>
+              <span class="mono child-mem sage-txt">0.0 MB</span>
+              <span class="mono child-priv sage-txt">~{telemetry.sleepingTabs > 0 ? '45+' : '0'} MB saved</span>
             </div>
           {/each}
         </div>
@@ -207,28 +207,28 @@
     <section class="bento-card card">
       <div class="card-head">
         <Icon name="cpu" size={17} />
-        <h3>Mise en veille automatique</h3>
+        <h3>Auto Tab Hibernation</h3>
       </div>
       <p class="card-desc">
-        Un onglet mis en veille détruit totalement sa WebView native en RAM (0 Mo par onglet endormi).
+        A sleeping tab completely destroys its native WebView in RAM (0 MB per sleeping tab).
       </p>
 
       <div class="ram-meter mono">
         <div>
-          <span>Mémoire réelle (Private Working Set)</span>
-          <strong>{telemetry.workingSetMb.toFixed(1)} Mo</strong>
+          <span>Real Memory (Private Working Set)</span>
+          <strong>{telemetry.workingSetMb.toFixed(1)} MB</strong>
         </div>
         <div>
-          <span>Mémoire privée réservée (Commit)</span>
-          <strong>{telemetry.privateBytesMb.toFixed(1)} Mo</strong>
+          <span>Private Commit</span>
+          <strong>{telemetry.privateBytesMb.toFixed(1)} MB</strong>
         </div>
         <div>
-          <span>WebViews actives / en veille</span>
+          <span>Active / Sleeping WebViews</span>
           <strong>{telemetry.activeWebviews} / {telemetry.sleepingTabs}</strong>
         </div>
       </div>
 
-      <div class="label">Délai de mise en veille</div>
+      <div class="label">Sleep after inactivity</div>
       <div class="pill-row">
         {#each sleepOptions as opt}
           <button
@@ -253,17 +253,17 @@
           onSleepAllInactive();
         }}
       >
-        <Icon name="sleep" size={14} /> Endormir les onglets inactifs
+        <Icon name="sleep" size={14} /> Sleep Inactive Tabs Now
       </button>
     </section>
 
     <section class="bento-card card">
       <div class="card-head">
         <Icon name={settings.theme === 'light' ? 'sun' : 'moon'} size={17} />
-        <h3>Apparence & Audio</h3>
+        <h3>Appearance & Audio</h3>
       </div>
 
-      <div class="label">Thème de l’interface</div>
+      <div class="label">Interface Theme</div>
       <div class="pill-row">
         <button
           type="button"
@@ -274,7 +274,7 @@
             onSaveSettings({ ...settings, theme: 'light' });
           }}
         >
-          Clair (Apple)
+          Light
         </button>
         <button
           type="button"
@@ -285,12 +285,12 @@
             onSaveSettings({ ...settings, theme: 'dark' });
           }}
         >
-          Sombre
+          Dark
         </button>
       </div>
 
       <label class="switch-row">
-        <span>Bruitages tactiles Web Audio</span>
+        <span>Tactile Web Audio Sounds</span>
         <input
           type="checkbox"
           checked={settings.soundEnabled}
@@ -318,7 +318,7 @@
         onchange={() => sound.playClick()}
       />
 
-      <div class="label">Couleur d’accentuation</div>
+      <div class="label">Accent Color</div>
       <div class="pill-row">
         {#each accentPalettes as pal}
           <button
@@ -336,7 +336,7 @@
         {/each}
       </div>
 
-      <div class="label">Fond d’écran & Atmosphère</div>
+      <div class="label">Background & Atmosphere</div>
       <div class="pill-row">
         {#each wallpaperModes as wp}
           <button
@@ -360,7 +360,7 @@
             fileInputEl?.click();
           }}
         >
-          Importer une image…
+          Custom Image…
         </button>
         <input
           bind:this={fileInputEl}
@@ -371,7 +371,7 @@
         />
       </div>
 
-      <div class="label">Moteur de recherche privé</div>
+      <div class="label">Private Search Engine</div>
       <div class="pill-row">
         {#each engines as eng}
           <button
@@ -392,9 +392,9 @@
 
   <section class="bento-card burn-card animate-enter" style="animation-delay: 110ms">
     <div>
-      <h3>Purger la session éphémère</h3>
+      <h3>Wipe Ephemeral Session</h3>
       <p class="card-desc">
-        Ferme tous les onglets ouverts et supprime le répertoire temporaire WebView2 sur disque.
+        Closes all open tabs and permanently erases the temporary WebView2 session directory from disk.
       </p>
     </div>
     <button
@@ -405,7 +405,7 @@
         onBurnSession();
       }}
     >
-      Tout effacer
+      Wipe Everything
     </button>
   </section>
 </div>
@@ -413,27 +413,34 @@
 <style>
   .view-wrap {
     height: 100%;
-    padding: 26px 32px;
+    padding: 34px clamp(32px, 6vw, 88px) 48px;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 24px;
+  }
+
+  .view-mast {
+    padding-bottom: 12px;
   }
 
   .eyebrow {
-    font-size: 11.5px;
-    color: var(--accent-text);
+    font-size: 12.5px;
+    color: var(--text-muted);
     font-weight: 500;
   }
 
   .view-title {
-    font-size: 26px;
-    margin: 4px 0;
+    font-size: clamp(2.6rem, 5vw, 4.2rem);
+    letter-spacing: -0.052em;
+    line-height: 0.9;
+    margin: 6px 0 10px;
   }
 
   .view-sub {
     color: var(--text-secondary);
-    font-size: 13px;
+    font-size: 13.5px;
+    max-width: 640px;
   }
 
   .settings-grid {
@@ -480,20 +487,18 @@
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    padding: 8px 13px;
-    border-radius: 10px;
-    background: var(--glass-pill);
-    border: 1px solid var(--border-hairline);
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: var(--bg-panel);
     font-size: 12px;
-    font-weight: 500;
+    font-weight: 600;
     flex-shrink: 0;
   }
 
   .edge-tree {
-    border-radius: 12px;
+    border-radius: 14px;
     overflow: hidden;
-    border: 1px solid var(--border-hairline);
-    background: var(--bg-surface);
+    background: var(--bg-panel);
   }
 
   .tree-hdr,
@@ -546,10 +551,11 @@
   .gateway-badge {
     width: 20px;
     height: 20px;
-    border-radius: 6px;
-    background: linear-gradient(145deg, var(--accent-bright) 0%, var(--accent) 55%, var(--accent-deep) 100%);
-    color: #fff;
-    font-size: 11px;
+    border-radius: 2px;
+    background: var(--text-primary);
+    color: var(--ink-inverse);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
     font-weight: 700;
     display: inline-flex;
     align-items: center;
@@ -655,11 +661,10 @@
   .ram-meter {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 11px 13px;
-    border-radius: 10px;
-    background: var(--bg-surface);
-    border: 1px solid var(--border-hairline);
+    gap: 7px;
+    padding: 13px 15px;
+    border-radius: 12px;
+    background: var(--bg-panel);
     font-size: 12px;
   }
 
@@ -674,8 +679,9 @@
 
   .label {
     font-size: 12px;
+    font-weight: 550;
     color: var(--text-secondary);
-    margin-top: 2px;
+    margin-top: 4px;
   }
 
   .pill-row {
@@ -685,17 +691,20 @@
   }
 
   .opt-pill {
-    padding: 7px 12px;
-    border-radius: 9px;
-    background: var(--bg-input);
-    border: 1px solid var(--border-hairline);
+    padding: 7px 14px;
+    border-radius: 999px;
+    background: var(--bg-panel);
     font-size: 12px;
+    font-weight: 500;
+  }
+
+  .opt-pill:hover {
+    background: var(--bg-pill-hover);
   }
 
   .opt-pill.active {
-    background: var(--accent-soft);
-    border-color: var(--border-active);
-    color: var(--accent-text);
+    background: var(--text-primary);
+    color: var(--ink-inverse);
     font-weight: 600;
   }
 
@@ -709,7 +718,7 @@
     width: 10px;
     height: 10px;
     border-radius: 50%;
-    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.45), 0 0 0 1px rgba(0, 0, 0, 0.14);
+    box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.28);
     flex-shrink: 0;
   }
 
@@ -718,32 +727,36 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    padding: 8px 14px;
-    border-radius: 10px;
-    background: var(--bg-input);
-    border: 1px solid var(--border-hairline);
-    font-size: 12px;
-    font-weight: 500;
+    padding: 10px 18px;
+    border-radius: 999px;
+    background: var(--text-primary);
+    color: var(--ink-inverse);
+    font-size: 12.5px;
+    font-weight: 600;
     margin-top: auto;
   }
 
-  .action-btn:hover,
+  .action-btn:hover {
+    background: var(--accent);
+    color: var(--accent-on);
+  }
+
   .refresh-btn:hover {
-    border-color: var(--border-active);
+    background: var(--text-primary);
+    color: var(--ink-inverse);
   }
 
   .switch-row {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 10px 12px;
-    border-radius: 10px;
-    background: var(--bg-surface);
-    border: 1px solid var(--border-hairline);
+    padding: 11px 14px;
+    border-radius: 12px;
+    background: var(--bg-panel);
   }
 
   .burn-card {
-    padding: 16px 20px;
+    padding: 18px 22px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -751,13 +764,17 @@
   }
 
   .burn-btn {
-    padding: 9px 16px;
-    border-radius: 10px;
+    padding: 10px 20px;
+    border-radius: 999px;
     background: var(--danger-soft);
-    border: 1px solid rgba(255, 59, 48, 0.35);
     color: var(--danger);
     font-weight: 600;
     font-size: 12.5px;
     white-space: nowrap;
+  }
+
+  .burn-btn:hover {
+    background: var(--danger);
+    color: #ffffff;
   }
 </style>

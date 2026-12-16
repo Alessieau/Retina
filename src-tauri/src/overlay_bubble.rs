@@ -613,53 +613,68 @@ fn update_layered_pill_bitmap(
     let cy = h as f32 * 0.5;
     let pill_w = 18.0 * scale;
     let pill_h = h as f32 - 6.0 * scale;
-    let hw = pill_w * 0.5;
-    let hh = pill_h * 0.5;
-    let radius = hw;
+    let radius = pill_w * 0.5;
 
-    for py in 0..h {
-        let fy = py as f32 + 0.5;
-        let v_frac = ((fy - (cy - hh)) / pill_h).clamp(0.0, 1.0);
-        for px in 0..w {
-            let fx = px as f32 + 0.5;
-            let dx = (fx - cx).abs() - (hw - radius);
-            let dy = (fy - cy).abs() - (hh - radius);
-            let qx = dx.max(0.0);
-            let qy = dy.max(0.0);
-            let sd = (qx * qx + qy * qy).sqrt() + dx.max(dy).min(0.0) - radius;
+    // Soft floating ambient shadow
+    draw_aa_rounded_rect(
+        &mut pixels,
+        w,
+        h,
+        cx,
+        cy + 1.2 * scale,
+        pill_w + 1.5 * scale,
+        pill_h + 1.5 * scale,
+        radius + 0.8 * scale,
+        0.04,
+        0.04,
+        0.05,
+        if key.dark_theme { 0.36 } else { 0.10 },
+    );
 
-            if sd < 0.8 {
-                let cov = (0.5 - sd).clamp(0.0, 1.0);
-                // Clear glass capsule fill + delicate 1px rim highlight
-                let rim = ((1.0 - (sd + 0.65 * scale).abs() / (0.9 * scale)).clamp(0.0, 1.0)) * 0.68;
-                let top_sheen = (1.0 - v_frac).powf(2.1) * 0.16;
-                if key.dark_theme {
-                    let base_a = (0.44 + top_sheen + rim * 0.34).clamp(0.0, 0.84) * cov;
-                    let fill_rgb = (0.15 + rim * 0.72 + top_sheen).clamp(0.0, 1.0);
-                    blend_pixel(
-                        &mut pixels,
-                        px,
-                        py,
-                        w,
-                        h,
-                        fill_rgb,
-                        fill_rgb * 1.03,
-                        fill_rgb * 1.08,
-                        base_a,
-                    );
-                } else {
-                    let base_a = (0.34 + top_sheen + rim * 0.52).clamp(0.0, 0.86) * cov;
-                    let rgb = 0.985;
-                    blend_pixel(&mut pixels, px, py, w, h, rgb, rgb, 1.0, base_a);
-                }
-            } else if sd < 3.0 * scale {
-                let halo = ((1.0 - sd / (3.0 * scale)).powf(1.8) * 0.15).max(0.01);
-                blend_pixel(&mut pixels, px, py, w, h, 0.04, 0.06, 0.1, halo);
-            }
-        }
-    }
+    // Subtle 1px capsule rim
+    let (br, bg, bb) = if key.dark_theme {
+        (0.96, 0.96, 0.96)
+    } else {
+        (0.06, 0.06, 0.06)
+    };
+    draw_aa_rounded_rect(
+        &mut pixels,
+        w,
+        h,
+        cx,
+        cy,
+        pill_w,
+        pill_h,
+        radius,
+        br,
+        bg,
+        bb,
+        if key.dark_theme { 0.24 } else { 0.16 },
+    );
 
-    // Hairline horizontal tab strokes inside the Clear Glass capsule
+    // Floating satin capsule body
+    let border_px = (1.0 * scale).max(1.0);
+    let (fr, fg, fb) = if key.dark_theme {
+        (0.10, 0.10, 0.115)
+    } else {
+        (0.985, 0.985, 0.982)
+    };
+    draw_aa_rounded_rect(
+        &mut pixels,
+        w,
+        h,
+        cx,
+        cy,
+        (pill_w - border_px * 2.0).max(4.0),
+        (pill_h - border_px * 2.0).max(4.0),
+        (radius - border_px).max(2.0),
+        fr,
+        fg,
+        fb,
+        0.88,
+    );
+
+    // Minimalist horizontal tab strokes
     let strokes = key.tab_count;
     let row_step = 6.8 * scale;
     let total_strokes_h = (strokes as f32) * row_step;
@@ -683,35 +698,21 @@ fn update_layered_pill_bitmap(
                 h,
                 cx,
                 sy,
-                13.5 * scale,
-                4.8 * scale,
-                2.4 * scale,
+                11.4 * scale,
+                2.5 * scale,
+                1.25 * scale,
                 ar,
                 ag,
                 ab,
-                0.32,
-            );
-            draw_aa_rounded_rect(
-                &mut pixels,
-                w,
-                h,
-                cx,
-                sy,
-                11.2 * scale,
-                2.6 * scale,
-                1.3 * scale,
-                ar,
-                ag,
-                ab,
-                0.96,
+                0.98,
             );
         } else {
-            let line_w = if is_sleep { 5.4 * scale } else { 8.4 * scale };
-            let line_h = 2.0 * scale;
+            let line_w = if is_sleep { 5.2 * scale } else { 8.2 * scale };
+            let line_h = 1.9 * scale;
             let (lr, lg, lb, la) = if key.dark_theme {
-                (0.92, 0.94, 0.98, if is_sleep { 0.25 } else { 0.48 })
+                (0.97, 0.97, 0.97, if is_sleep { 0.22 } else { 0.45 })
             } else {
-                (0.10, 0.12, 0.18, if is_sleep { 0.22 } else { 0.46 })
+                (0.05, 0.05, 0.05, if is_sleep { 0.20 } else { 0.42 })
             };
             draw_aa_rounded_rect(
                 &mut pixels,
@@ -732,9 +733,9 @@ fn update_layered_pill_bitmap(
 
     let sep_y = start_y + total_strokes_h + 2.0 * scale;
     let (sr, sg, sb) = if key.dark_theme {
-        (1.0, 1.0, 1.0)
+        (0.925, 0.925, 0.925)
     } else {
-        (0.12, 0.14, 0.18)
+        (0.055, 0.055, 0.055)
     };
     draw_aa_rounded_rect(
         &mut pixels,
@@ -742,13 +743,13 @@ fn update_layered_pill_bitmap(
         h,
         cx,
         sep_y,
-        9.0 * scale,
-        1.1 * scale,
-        0.55 * scale,
+        10.0 * scale,
+        1.0 * scale,
+        0.1 * scale,
         sr,
         sg,
         sb,
-        0.26,
+        0.24,
     );
 
     let plus_y = sep_y + 8.6 * scale;
@@ -758,13 +759,13 @@ fn update_layered_pill_bitmap(
         h,
         cx,
         plus_y,
-        7.6 * scale,
-        1.6 * scale,
-        0.8 * scale,
+        7.8 * scale,
+        1.5 * scale,
+        0.1 * scale,
         sr,
         sg,
         sb,
-        0.62,
+        0.72,
     );
     draw_aa_rounded_rect(
         &mut pixels,
@@ -772,13 +773,13 @@ fn update_layered_pill_bitmap(
         h,
         cx,
         plus_y,
-        1.6 * scale,
-        7.6 * scale,
-        0.8 * scale,
+        1.5 * scale,
+        7.8 * scale,
+        0.1 * scale,
         sr,
         sg,
         sb,
-        0.62,
+        0.72,
     );
 
     unsafe {

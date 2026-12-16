@@ -16,9 +16,9 @@
   let updateMsg = $state<string | null>(null);
 
   const formattedUpdated = $derived.by(() => {
-    if (!stats.lastUpdatedTs) return 'Listes natives embarquées';
+    if (!stats.lastUpdatedTs) return 'Built-in native filter lists';
     const d = new Date(stats.lastUpdatedTs * 1000);
-    return `EasyList + Peter Lowe · ${d.toLocaleDateString('fr-FR')}`;
+    return `EasyList + Peter Lowe · ${d.toLocaleDateString('en-US')}`;
   });
 
   async function toggleField(
@@ -45,7 +45,7 @@
       const next = await ipc.updateAdblockLists();
       onUpdate(next);
       sound.playToggle(true);
-      updateMsg = `${next.rulesLoaded.toLocaleString('fr-FR')} règles actives chargées localement.`;
+      updateMsg = `${next.rulesLoaded.toLocaleString('en-US')} active rules loaded locally.`;
     } catch (err) {
       updateMsg = String(err);
     } finally {
@@ -62,10 +62,10 @@
 <div class="view-wrap">
   <header class="view-head animate-enter">
     <div>
-      <span class="eyebrow">Extension intégrée · Moteur Rust `adblock-rust` + Scriptlets All-Frames</span>
-      <h1 class="serif-title view-title">Bouclier & Anti-Tracker</h1>
+      <span class="eyebrow">Network Protection & Built-in Scriptlets</span>
+      <h1 class="serif-title view-title">Web Shield</h1>
       <p class="view-sub">
-        Interception multi-cadres (iframes, workers, XHR/fetch), blocage au niveau du relais DNS/TLS et nettoyage vidéo YouTube & annonces sponsorisées.
+        All-frame tracker interception without external extensions, tracking parameter stripping, and YouTube ad skipping.
       </p>
     </div>
 
@@ -76,8 +76,7 @@
         disabled={updatingLists}
         onclick={refreshFilterLists}
       >
-        <Icon name="reload" size={14} />
-        <span>{updatingLists ? 'Téléchargement sécurisé…' : 'Télécharger EasyList + EasyPrivacy'}</span>
+        <span>{updatingLists ? 'Updating…' : 'Update Filter Lists ↗'}</span>
       </button>
 
       <button
@@ -86,8 +85,8 @@
         class:active={stats.enabled}
         onclick={() => toggleField('enabled')}
       >
-        <Icon name={stats.enabled ? 'shield' : 'shield-off'} size={16} />
-        <span>{stats.enabled ? 'Bouclier actif' : 'Bouclier en pause'}</span>
+        <Icon name={stats.enabled ? 'shield' : 'shield-off'} size={14.5} />
+        <span>{stats.enabled ? 'Active' : 'Paused'}</span>
       </button>
     </div>
   </header>
@@ -105,10 +104,10 @@
       onclick={() => toggleField('cosmeticEnabled')}
     >
       <div class="tc-top">
-        <span class="tc-title">Cosmétique & YouTube Ad-Skip</span>
+        <span class="tc-title">Cosmetic & YouTube Ad-Skip</span>
         <span class="pill-switch" class:on={stats.cosmeticEnabled}><span class="knob"></span></span>
       </div>
-      <p class="tc-desc">Supprime les pubs YouTube (`adPlacements`), bannières DOM et annonces sponsorisées.</p>
+      <p class="tc-desc">Strips YouTube video ads (`adPlacements`), DOM banners, and sponsored slots.</p>
     </button>
 
     <button
@@ -117,10 +116,10 @@
       onclick={() => toggleField('stripTrackingParams')}
     >
       <div class="tc-top">
-        <span class="tc-title">Nettoyage paramètres URL</span>
+        <span class="tc-title">URL Tracking Parameter Stripper</span>
         <span class="pill-switch" class:on={stats.stripTrackingParams}><span class="knob"></span></span>
       </div>
-      <p class="tc-desc">Retire automatiquement `utm_*`, `fbclid`, `gclid`, `igshid`, `ttclid`, etc.</p>
+      <p class="tc-desc">Automatically removes `utm_*`, `fbclid`, `gclid`, `igshid`, `ttclid`, and more.</p>
     </button>
 
     <button
@@ -129,29 +128,29 @@
       onclick={() => toggleField('fingerprintShield')}
     >
       <div class="tc-top">
-        <span class="tc-title">Bouclier d’empreinte</span>
+        <span class="tc-title">Fingerprint Shield</span>
         <span class="pill-switch" class:on={stats.fingerprintShield}><span class="knob"></span></span>
       </div>
-      <p class="tc-desc">Active GPC/DNT, bloque `sendBeacon` et normalise l’empreinte matérielle.</p>
+      <p class="tc-desc">Enables GPC/DNT, blocks `sendBeacon`, and normalizes hardware entropy.</p>
     </button>
   </section>
 
   <section class="bento-card log-card animate-enter" style="animation-delay: 100ms">
     <div class="log-head">
       <div>
-        <strong>Journal des requêtes bloquées ({stats.totalBlocked} au total)</strong>
+        <strong>Blocked Requests Log ({stats.totalBlocked} total)</strong>
         <span class="muted-meta">
-          · {stats.rulesLoaded.toLocaleString('fr-FR')} règles · {formattedUpdated}
+          · {stats.rulesLoaded.toLocaleString('en-US')} rules · {formattedUpdated}
         </span>
       </div>
       <button type="button" class="clear-btn spring-press" onclick={clearLogs}>
-        Vider le journal
+        Clear Log
       </button>
     </div>
 
     {#if stats.recentBlocked.length === 0}
       <div class="empty-state">
-        Aucune requête publicitaire bloquée pour le moment. Ouvrez un site ou cliquez sur « Télécharger EasyList + EasyPrivacy » pour enrichir à ~70 000+ règles locales.
+        No ad or tracker requests blocked yet. Browse any site or click “Update Filter Lists” to load ~70,000+ community rules locally.
       </div>
     {:else}
       <div class="log-list">
@@ -170,19 +169,20 @@
 <style>
   .view-wrap {
     height: 100%;
-    padding: 26px 32px;
+    padding: 34px clamp(32px, 6vw, 88px) 48px;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: 24px;
   }
 
   .view-head {
     display: flex;
     justify-content: space-between;
-    align-items: flex-start;
+    align-items: flex-end;
     gap: 16px;
     flex-wrap: wrap;
+    padding-bottom: 8px;
   }
 
   .head-actions {
@@ -193,20 +193,22 @@
   }
 
   .eyebrow {
-    font-size: 11.5px;
-    color: var(--accent-text);
+    font-size: 12.5px;
+    color: var(--text-muted);
     font-weight: 500;
   }
 
   .view-title {
-    font-size: 26px;
-    margin: 4px 0;
+    font-size: clamp(2.6rem, 5vw, 4.2rem);
+    letter-spacing: -0.052em;
+    line-height: 0.9;
+    margin: 6px 0 10px;
   }
 
   .view-sub {
     color: var(--text-secondary);
-    font-size: 13px;
-    max-width: 650px;
+    font-size: 13.5px;
+    max-width: 620px;
   }
 
   .update-btn,
@@ -214,17 +216,16 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    padding: 9px 15px;
+    padding: 9px 18px;
     border-radius: 999px;
-    background: var(--glass-pill);
-    border: 1px solid var(--border-hairline);
+    background: var(--bg-surface);
     font-weight: 600;
     font-size: 12.5px;
   }
 
   .update-btn:hover:not(:disabled) {
-    border-color: var(--border-active);
-    color: var(--accent-text);
+    background: var(--text-primary);
+    color: var(--ink-inverse);
   }
 
   .update-btn:disabled {
@@ -233,9 +234,8 @@
   }
 
   .master-toggle.active {
-    background: var(--accent-soft);
-    border-color: var(--border-active);
-    color: var(--accent-text);
+    background: var(--text-primary);
+    color: var(--ink-inverse);
   }
 
   .status-banner {
@@ -278,30 +278,28 @@
   }
 
   .pill-switch {
-    width: 36px;
-    height: 20px;
+    width: 38px;
+    height: 22px;
     border-radius: 999px;
     background: var(--bg-input);
-    border: 1px solid var(--border-hairline);
-    padding: 1px;
+    padding: 2px;
     display: inline-flex;
     align-items: center;
-    transition: background-color 0.24s var(--spring-fluid);
+    transition: background-color 0.25s ease;
     flex-shrink: 0;
   }
 
   .pill-switch.on {
-    background: var(--accent-deep);
-    border-color: transparent;
+    background: var(--accent);
   }
 
   .knob {
-    width: 16px;
-    height: 16px;
+    width: 18px;
+    height: 18px;
     border-radius: 50%;
-    background: #fff;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
-    transition: transform 0.34s var(--spring-slime);
+    background: #ffffff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+    transition: transform 0.32s var(--spring-slime);
   }
 
   .pill-switch.on .knob {
@@ -361,20 +359,22 @@
     grid-template-columns: 92px 1fr auto;
     align-items: center;
     gap: 10px;
-    padding: 8px 10px;
-    border-radius: 9px;
-    background: var(--bg-surface);
-    border: 1px solid var(--border-hairline);
+    padding: 7px 10px;
+    border-radius: 2px;
+    background: var(--bg-paper);
+    border: 1px solid var(--border-dry);
     font-size: 12px;
   }
 
   .res-badge {
-    font-size: 10.5px;
+    font-size: 10px;
     padding: 2px 7px;
-    border-radius: 6px;
+    border-radius: 2px;
+    border: 1px solid var(--accent);
     background: var(--accent-soft);
     color: var(--accent-text);
     text-align: center;
+    text-transform: uppercase;
   }
 
   .log-domain {

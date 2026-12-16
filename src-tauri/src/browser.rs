@@ -36,11 +36,15 @@ pub struct ViewportRect {
 }
 
 fn default_wallpaper_mode() -> String {
-    "frame205".to_string()
+    "minimal".to_string()
 }
 
 fn default_accent_color() -> String {
     "indigo".to_string()
+}
+
+fn default_design_epoch() -> u8 {
+    2
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -61,6 +65,8 @@ pub struct AppSettings {
     pub wallpaper_mode: String,
     #[serde(default)]
     pub custom_wallpaper: String,
+    #[serde(default)]
+    pub design_epoch: u8,
 }
 
 impl Default for AppSettings {
@@ -77,6 +83,7 @@ impl Default for AppSettings {
             accent_color: default_accent_color(),
             wallpaper_mode: default_wallpaper_mode(),
             custom_wallpaper: String::new(),
+            design_epoch: default_design_epoch(),
         }
     }
 }
@@ -147,10 +154,19 @@ impl BrowserState {
     pub fn new(app_data_dir: PathBuf, adblock: AdblockState, network: NetworkState) -> Self {
         let _ = fs::create_dir_all(&app_data_dir);
         let settings_path = app_data_dir.join("settings.json");
-        let settings = fs::read_to_string(&settings_path)
+        let mut settings = fs::read_to_string(&settings_path)
             .ok()
             .and_then(|s| serde_json::from_str::<AppSettings>(&s).ok())
             .unwrap_or_default();
+
+        if settings.design_epoch < 2 {
+            settings.design_epoch = 2;
+            settings.wallpaper_mode = "minimal".to_string();
+            settings.accent_color = "indigo".to_string();
+            if let Ok(raw) = serde_json::to_string_pretty(&settings) {
+                let _ = fs::write(&settings_path, raw);
+            }
+        }
 
         let ephemeral_dir = std::env::temp_dir().join(format!("gateway-ephemeral-{}", std::process::id()));
         cleanup_stale_ephemeral_dirs(&ephemeral_dir);
@@ -238,7 +254,8 @@ impl BrowserState {
         self.inner.read().expect("browser lock").settings.clone()
     }
 
-    pub fn save_settings(&self, new_settings: AppSettings) -> AppSettings {
+    pub fn save_settings(&self, mut new_settings: AppSettings) -> AppSettings {
+        new_settings.design_epoch = new_settings.design_epoch.max(2);
         if let Ok(mut guard) = self.inner.write() {
             guard.settings = new_settings.clone();
             if let Ok(json) = serde_json::to_string_pretty(&new_settings) {

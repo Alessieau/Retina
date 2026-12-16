@@ -268,14 +268,14 @@ impl VaultState {
 
     pub fn init_vault(&self, master_password: &str) -> Result<VaultStatus, String> {
         if master_password.chars().count() < 8 {
-            return Err("Le mot de passe maître doit contenir au moins 8 caractères.".to_string());
+            return Err("Master password must be at least 8 characters long.".to_string());
         }
         let mut guard = self
             .inner
             .write()
-            .map_err(|_| "Verrou interne coffre corrompu".to_string())?;
+            .map_err(|_| "Internal vault lock poisoned".to_string())?;
         if guard.file_path.exists() {
-            return Err("Un coffre-fort existe déjà sur cet appareil.".to_string());
+            return Err("A vault already exists on this device.".to_string());
         }
 
         let mut salt = [0u8; 16];
@@ -333,14 +333,14 @@ impl VaultState {
 
         let key = derive_key(master_password, &salt)?;
         let cipher = XChaCha20Poly1305::new_from_slice(&*key)
-            .map_err(|_| "Initialisation clé AEAD échouée".to_string())?;
+            .map_err(|_| "AEAD key initialization failed".to_string())?;
         let plaintext = cipher
             .decrypt(XNonce::from_slice(&nonce_arr), ciphertext.as_ref())
-            .map_err(|_| "Mot de passe maître incorrect (authentification AEAD refusée).".to_string())?;
+            .map_err(|_| "Incorrect master password (AEAD authentication failed).".to_string())?;
 
         let plaintext_zero = Zeroizing::new(plaintext);
         let payload: PlainVaultPayload = serde_json::from_slice(&plaintext_zero)
-            .map_err(|_| "Contenu du coffre illisible.".to_string())?;
+            .map_err(|_| "Unreadable vault payload.".to_string())?;
 
         guard.salt = Some(salt);
         guard.master_key = Some(key);
@@ -420,7 +420,7 @@ impl VaultState {
             .write()
             .map_err(|_| "Verrou interne coffre corrompu".to_string())?;
         if guard.master_key.is_none() {
-            return Err("Déverrouillez le coffre avant d'ajouter un identifiant.".to_string());
+            return Err("Unlock the vault before saving a credential.".to_string());
         }
         guard.last_activity_at = now_secs();
 

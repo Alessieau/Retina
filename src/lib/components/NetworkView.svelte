@@ -50,10 +50,10 @@
 <div class="view-wrap">
   <header class="view-head animate-enter">
     <div>
-      <span class="eyebrow">Relais Rust local 127.0.0.1:{status.relayPort} · Zero fuite DNS</span>
-      <h1 class="serif-title view-title">Tunnel Réseau, DoH & VPN</h1>
+      <span class="eyebrow">Encrypted DNS, Tor & Dedicated Proxy</span>
+      <h1 class="serif-title view-title">Network</h1>
       <p class="view-sub">
-        Chiffrement DNS natif (DoH), routage oignon Tor SOCKS5h ou branchement sur votre proxy/VPN WireGuard.
+        Native DNS-over-HTTPS encryption with zero ISP leaks, Tor SOCKS5h routing, or personal VPN proxy tunneling.
       </p>
     </div>
 
@@ -66,8 +66,8 @@
         void save({ enabled: !status.config.enabled });
       }}
     >
-      <Icon name="globe" size={15} />
-      <span>{status.config.enabled ? 'Relais chiffré actif' : 'Mode direct OS'}</span>
+      <Icon name="globe" size={14.5} />
+      <span>{status.config.enabled ? 'Encrypted Relay Active' : 'OS Direct'}</span>
     </button>
   </header>
 
@@ -80,10 +80,10 @@
     >
       <div class="mode-top">
         <Icon name="shield" size={18} />
-        <span class="mode-name">Direct + DoH chiffré</span>
+        <span class="mode-name">Direct + Encrypted DoH</span>
       </div>
       <p class="mode-desc">
-        Résout tous les domaines en HTTPS via Rust TLS sans passer par le DNS de votre FAI. Rapide et zéro compte requis.
+        Resolves all domains over HTTPS via Rust TLS, bypassing your ISP’s DNS. Fast with zero account required.
       </p>
     </button>
 
@@ -95,10 +95,10 @@
     >
       <div class="mode-top">
         <Icon name="onion" size={18} />
-        <span class="mode-name">Tor / Oignon (SOCKS5h)</span>
+        <span class="mode-name">Tor / Onion (SOCKS5h)</span>
       </div>
       <p class="mode-desc">
-        Masque votre IP gratuitement via Tor local ({status.torDetected ? 'Tor détecté !' : 'Tor non détecté sur le port'}). DNS résolus à distance.
+        Masks your IP via local Tor ({status.torDetected ? 'Tor detected!' : 'Tor not detected on port'}). Remote DNS resolution.
       </p>
     </button>
 
@@ -110,20 +110,20 @@
     >
       <div class="mode-top">
         <Icon name="bolt" size={18} />
-        <span class="mode-name">Proxy / VPN Personnel</span>
+        <span class="mode-name">Custom Proxy / VPN</span>
       </div>
       <p class="mode-desc">
-        Route GATEWAY dans votre tunnel Mullvad SOCKS5, Proton, WireGuard ou SSH `-D` sans affecter le reste de Windows.
+        Routes GATEWAY through your Mullvad SOCKS5, Proton, WireGuard, or SSH `-D` tunnel without affecting the rest of Windows.
       </p>
     </button>
   </section>
 
   <div class="split-grid animate-enter" style="animation-delay: 100ms">
     <section class="bento-card cfg-card">
-      <h3>Configuration du routage</h3>
+      <h3>Routing Configuration</h3>
 
       {#if status.config.mode === 'direct_doh'}
-        <div class="field-label">Fournisseur DNS-over-HTTPS (TLS direct par IP)</div>
+        <div class="field-label">DNS-over-HTTPS Provider (Direct IP TLS)</div>
         <div class="doh-pills">
           <button
             type="button"
@@ -151,7 +151,7 @@
           </button>
         </div>
       {:else if status.config.mode === 'tor'}
-        <div class="field-label">Port SOCKS5 Tor local (9050 service Tor · 9150 Tor Browser)</div>
+        <div class="field-label">Local Tor SOCKS5 Port (9050 Tor daemon · 9150 Tor Browser)</div>
         <div class="inline-form">
           <input type="number" bind:value={torPort} class="mono" min="1" max="65535" />
           <button
@@ -162,22 +162,22 @@
               void save({ torPort });
             }}
           >
-            Appliquer le port
+            Apply Port
           </button>
         </div>
         <p class="hint">
           {status.torDetected
-            ? 'Un service Tor local répond déjà — vous pouvez naviguer anonymement.'
-            : 'Lancez Tor (ou Tor Browser en arrière-plan) sur ce PC pour activer le circuit Oignon.'}
+            ? 'A local Tor daemon is responding — ready for anonymous browsing.'
+            : 'Start Tor (or Tor Browser in the background) on this PC to enable Onion routing.'}
         </p>
       {:else}
-        <div class="field-label">Adresse Proxy SOCKS5 ou HTTP (ex: socks5://10.64.0.1:1080)</div>
+        <div class="field-label">SOCKS5 or HTTP Proxy URL (e.g. socks5://10.64.0.1:1080)</div>
         <div class="inline-form">
           <input
             type="text"
             bind:value={customProxy}
             oninput={() => sound.playKeytick()}
-            placeholder="socks5://127.0.0.1:1080 ou http://user:pass@host:8080"
+            placeholder="socks5://127.0.0.1:1080 or http://user:pass@host:8080"
             class="mono"
           />
           <button
@@ -188,7 +188,7 @@
               void save({ customProxyUrl: customProxy });
             }}
           >
-            Connecter
+            Connect
           </button>
         </div>
       {/if}
@@ -203,21 +203,21 @@
             void save({ blockWebRtcLeak: val });
           }}
         />
-        <span>Bloquer les fuites d’adresse IP locale via WebRTC (`iceTransportPolicy: relay`)</span>
+        <span>Block local IP address leaks via WebRTC (`iceTransportPolicy: relay`)</span>
       </label>
     </section>
 
     <section class="bento-card cfg-card">
-      <h3>Audit d’IP de sortie en direct</h3>
+      <h3>Live Exit IP Audit</h3>
       <p class="hint">
-        Vérifie l’IP publique vue par Internet en traversant exactement le pipeline actif de GATEWAY.
+        Checks your public IP as seen by the internet through GATEWAY’s active relay pipeline.
       </p>
 
       <div class="ip-box">
         <div>
-          <span class="ip-label">IP publique détectée</span>
+          <span class="ip-label">Detected Public IP</span>
           <div class="ip-val mono">
-            {status.lastExitIp ?? 'Non vérifiée'}
+            {status.lastExitIp ?? 'Not checked'}
             {#if status.lastExitCountry}
               <span class="country-tag">{status.lastExitCountry}</span>
             {/if}
@@ -225,7 +225,7 @@
         </div>
 
         <button type="button" class="primary-btn spring-press" onclick={runIpCheck} disabled={checkingIp}>
-          {checkingIp ? 'Sondage TLS…' : 'Vérifier mon IP'}
+          {checkingIp ? 'Probing TLS…' : 'Check My IP'}
         </button>
       </div>
 
@@ -234,8 +234,8 @@
       {/if}
 
       <div class="stats-mini mono">
-        <span>Requêtes DoH chiffrées : {status.dohQueriesHandled}</span>
-        <span>Connexions relayées : {status.proxiedConnections}</span>
+        <span>Encrypted DoH queries: {status.dohQueriesHandled}</span>
+        <span>Relayed connections: {status.proxiedConnections}</span>
       </div>
     </section>
   </div>
@@ -244,52 +244,53 @@
 <style>
   .view-wrap {
     height: 100%;
-    padding: 26px 32px;
+    padding: 34px clamp(32px, 6vw, 88px) 48px;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: 24px;
   }
 
   .view-head {
     display: flex;
     justify-content: space-between;
-    align-items: flex-start;
+    align-items: flex-end;
     gap: 16px;
+    padding-bottom: 8px;
   }
 
   .eyebrow {
-    font-size: 11.5px;
-    color: var(--accent-text);
+    font-size: 12.5px;
+    color: var(--text-muted);
     font-weight: 500;
   }
 
   .view-title {
-    font-size: 26px;
-    margin: 4px 0;
+    font-size: clamp(2.6rem, 5vw, 4.2rem);
+    letter-spacing: -0.052em;
+    line-height: 0.9;
+    margin: 6px 0 10px;
   }
 
   .view-sub {
     color: var(--text-secondary);
-    font-size: 13px;
+    font-size: 13.5px;
   }
 
   .master-toggle {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    padding: 9px 15px;
+    padding: 9px 18px;
     border-radius: 999px;
-    background: var(--bg-input);
-    border: 1px solid var(--border-hairline);
+    background: var(--bg-surface);
     font-weight: 600;
-    font-size: 12px;
+    font-size: 12.5px;
   }
 
   .master-toggle.active {
-    background: var(--accent-soft);
-    border-color: var(--border-active);
-    color: var(--accent-text);
+    background: var(--text-primary);
+    color: var(--ink-inverse);
   }
 
   .mode-grid {
@@ -358,17 +359,17 @@
   }
 
   .doh-pill {
-    padding: 8px 12px;
-    border-radius: 10px;
-    background: var(--bg-input);
-    border: 1px solid var(--border-hairline);
+    padding: 8px 15px;
+    border-radius: 999px;
+    background: var(--bg-panel);
     font-size: 12px;
+    font-weight: 500;
   }
 
   .doh-pill.active {
-    background: var(--accent-soft);
-    border-color: var(--border-active);
-    color: var(--accent-text);
+    background: var(--text-primary);
+    color: var(--ink-inverse);
+    font-weight: 600;
   }
 
   .inline-form {
@@ -378,26 +379,31 @@
 
   .inline-form input {
     flex: 1;
-    padding: 9px 12px;
-    border-radius: 10px;
-    background: var(--bg-surface);
-    border: 1px solid var(--border-hairline);
+    padding: 10px 14px;
+    border-radius: 999px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-dry);
     outline: none;
     font-size: 12.5px;
   }
 
   .inline-form input:focus {
-    border-color: var(--border-active);
+    border-color: var(--accent);
   }
 
   .primary-btn {
-    padding: 9px 15px;
-    border-radius: 10px;
-    background: linear-gradient(135deg, var(--accent-bright), var(--accent-deep));
-    color: #fff;
+    padding: 10px 18px;
+    border-radius: 999px;
+    background: var(--text-primary);
+    color: var(--ink-inverse);
     font-weight: 600;
-    font-size: 12px;
+    font-size: 12.5px;
     white-space: nowrap;
+  }
+
+  .primary-btn:hover:not(:disabled) {
+    background: var(--accent);
+    color: var(--accent-on);
   }
 
   .webrtc-row {
