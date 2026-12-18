@@ -15,6 +15,9 @@ desktop.ini
 .env
 .env.*
 *.vault
+*.gatewayv1
+*.retinav1
+*.atlasv1
 gateway-vault*
 retina-vault*
 atlas-vault*

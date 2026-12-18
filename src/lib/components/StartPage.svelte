@@ -69,59 +69,43 @@
     hy: number;
     x: number;
     y: number;
-    z: number;
     vx: number;
     vy: number;
-    vz: number;
     scale: number;
     vScale: number;
     normX: number;
-    dirX: number;
-    dirY: number;
-    letterIdx: number;
-    letterCx: number;
-    letterCy: number;
-    freqBand: number;
-    isContour: boolean;
-    freedom: number;
-    springK: number;
-    damping: number;
-    orbitSign: number;
-    seed: number;
-    scatterHold: number;
+    normY: number;
+    nx: number;
+    ny: number;
+    edgeWeight: number;
+    spatialBand: number;
+    neighbors: number[];
   }
 
-  interface Shockwave {
-    cx: number;
-    cy: number;
-    radius: number;
-    speed: number;
-    strength: number;
-    width: number;
-    spin: number;
-  }
-
-  const BLEED_X = 72;
-  const BLEED_Y = 64;
+  const BLEED_X = 36;
+  const BLEED_Y = 32;
 
   let pcAudio: PcAudioSpectrum = { bars: new Array(22).fill(0), energy: 0, playing: false };
   let pcUpdatedAt = 0;
 
-  let pointer = { x: -9999, y: -9999, vx: 0, vy: 0, active: false };
+  let pointer = { x: -9999, y: -9999, active: false };
   let manualKickQueue = 0;
 
-  // Divergence-free 2D analytic curl-noise field for silky individual fluid trajectories
-  function sampleCurlField(x: number, y: number, t: number): [number, number] {
-    const s1 = 0.017;
-    const s2 = 0.036;
-    // Partial derivatives of multi-octave stream function psi(x, y, t)
-    const dPsiDy =
-      Math.cos(y * s1 + t * 1.15) * Math.sin(x * s1 - t * 0.85) +
-      0.55 * Math.cos(y * s2 - t * 1.9 + Math.sin(x * 0.022 + t));
-    const dPsiDx =
-      Math.sin(y * s1 + t * 1.15) * Math.cos(x * s1 - t * 0.85) +
-      0.55 * Math.sin(x * s2 + t * 1.65 + Math.cos(y * 0.024 - t));
-    return [dPsiDy, -dPsiDx];
+  // Smooth, irregular multi-harmonic spatial wave field (C-infinity continuous in x,y -> neighbor harmony!)
+  function evaluateOrganicContourLobe(
+    x: number,
+    y: number,
+    t: number,
+    beatPhase: number,
+  ): [number, number] {
+    const w1 = Math.sin(x * 0.029 + y * 0.021 - t * 2.1 + beatPhase);
+    const w2 = Math.cos(x * 0.047 - y * 0.038 + t * 1.65 - beatPhase * 0.7);
+    const w3 = Math.sin((x + y) * 0.071 - t * 2.85 + Math.cos(x * 0.019 + t));
+    // Half-wave rectified irregular pockets so only organic sections of the contour swell at once
+    const rawLobe = w1 * 0.46 + w2 * 0.34 + w3 * 0.2;
+    const outwardLobe = Math.pow(Math.max(0, rawLobe + 0.38) / 1.38, 1.55);
+    const tangentGlide = Math.sin(x * 0.034 - y * 0.041 + t * 1.9) * 0.45;
+    return [outwardLobe, tangentGlide];
   }
 
   function triggerManualKick(e: MouseEvent) {
@@ -129,28 +113,20 @@
     const rect = wordmarkWrapEl.getBoundingClientRect();
     pointer.x = e.clientX - rect.left + BLEED_X;
     pointer.y = e.clientY - rect.top + BLEED_Y;
-    manualKickQueue = 1.32;
-    sound.playClick(0.76);
+    manualKickQueue = 1.0;
+    sound.playClick(0.82);
   }
 
   function handlePointerMove(e: PointerEvent) {
     if (!wordmarkWrapEl) return;
     const rect = wordmarkWrapEl.getBoundingClientRect();
-    const nx = e.clientX - rect.left + BLEED_X;
-    const ny = e.clientY - rect.top + BLEED_Y;
-    if (pointer.active) {
-      pointer.vx = (nx - pointer.x) * 0.45;
-      pointer.vy = (ny - pointer.y) * 0.45;
-    }
-    pointer.x = nx;
-    pointer.y = ny;
+    pointer.x = e.clientX - rect.left + BLEED_X;
+    pointer.y = e.clientY - rect.top + BLEED_Y;
     pointer.active = true;
   }
 
   function handlePointerLeave() {
     pointer.active = false;
-    pointer.vx = 0;
-    pointer.vy = 0;
     pointer.x = -9999;
     pointer.y = -9999;
   }
@@ -186,14 +162,11 @@
     });
 
     let dots: DotParticle[] = [];
-    let waves: Shockwave[] = [];
     let boxW = 640;
     let boxH = 128;
     let logicalW = boxW + BLEED_X * 2;
     let logicalH = boxH + BLEED_Y * 2;
     let baseDotR = 2.1;
-    let centerX = logicalW * 0.5;
-    let centerY = logicalH * 0.5;
 
     const rebuildDots = () => {
       if (!canvasEl || !wordmarkWrapEl) return;
@@ -212,7 +185,6 @@
       canvasEl.style.width = `${logicalW}px`;
       canvasEl.style.height = `${logicalH}px`;
 
-      // Rasterize bold tight-tracked "GATEWAY" onto an offscreen mask to sample individual particles
       const off = document.createElement('canvas');
       off.width = logicalW;
       off.height = logicalH;
@@ -233,30 +205,64 @@
         const ix = Math.round(px);
         const iy = Math.round(py);
         if (ix < 0 || iy < 0 || ix >= logicalW || iy >= logicalH) return 0;
-        return img[(iy * logicalW + ix) * 4 + 3];
+        return img[(iy * logicalW + ix) * 4 + 3] / 255;
       };
 
-      const step = Math.max(4.4, Math.min(6.3, fontSize * 0.052));
-      baseDotR = step * 0.365;
+      const step = Math.max(4.4, Math.min(6.2, fontSize * 0.051));
+      baseDotR = step * 0.37;
 
       let minX = logicalW;
       let maxX = 0;
       let minY = logicalH;
       let maxY = 0;
-      const sampled: Array<{ x: number; y: number; isContour: boolean }> = [];
+      const rawPts: Array<{
+        x: number;
+        y: number;
+        nx: number;
+        ny: number;
+        edgeWeight: number;
+      }> = [];
+
+      // Sample 12 angular directions around each dot to find smooth outward contour normal & edge depth
+      const DIRS = 12;
+      const dirCos = Array.from({ length: DIRS }, (_, k) => Math.cos((k / DIRS) * Math.PI * 2));
+      const dirSin = Array.from({ length: DIRS }, (_, k) => Math.sin((k / DIRS) * Math.PI * 2));
 
       let row = 0;
       for (let y = BLEED_Y + 2; y < BLEED_Y + boxH - 2; y += step * 0.92) {
         const xOffset = (row % 2) * (step * 0.48);
         for (let x = BLEED_X + 2 + xOffset; x < BLEED_X + boxW - 2; x += step) {
-          if (alphaAt(x, y) > 135) {
-            // Detect outer contour dots so edge particles can break free and orbit further
-            const isContour =
-              alphaAt(x - step, y) <= 115 ||
-              alphaAt(x + step, y) <= 115 ||
-              alphaAt(x, y - step) <= 115 ||
-              alphaAt(x, y + step) <= 115;
-            sampled.push({ x, y, isContour });
+          if (alphaAt(x, y) > 0.52) {
+            let gradX = 0;
+            let gradY = 0;
+            let emptyRing1 = 0;
+            let emptyRing2 = 0;
+
+            for (let k = 0; k < DIRS; k++) {
+              const c = dirCos[k];
+              const s = dirSin[k];
+              const a1 = alphaAt(x + c * step * 1.08, y + s * step * 1.08);
+              const a2 = alphaAt(x + c * step * 2.15, y + s * step * 2.15);
+              const emptiness = (1 - a1) * 1.35 + (1 - a2) * 0.65;
+              gradX += c * emptiness;
+              gradY += s * emptiness;
+              if (a1 < 0.48) emptyRing1 += 1;
+              if (a2 < 0.48) emptyRing2 += 1;
+            }
+
+            const gLen = Math.hypot(gradX, gradY);
+            // Smooth edgeWeight: 1.0 on outer contour, ~0.42 on second inner ring, 0.06 deep inside letter core
+            let edgeWeight = 0.06;
+            if (emptyRing1 > 0) {
+              edgeWeight = Math.min(1.0, 0.72 + (emptyRing1 / DIRS) * 0.55);
+            } else if (emptyRing2 > 0) {
+              edgeWeight = 0.24 + (emptyRing2 / DIRS) * 0.34;
+            }
+
+            const nx = gLen > 0.001 ? gradX / gLen : 0;
+            const ny = gLen > 0.001 ? gradY / gLen : -1;
+
+            rawPts.push({ x, y, nx, ny, edgeWeight });
             if (x < minX) minX = x;
             if (x > maxX) maxX = x;
             if (y < minY) minY = y;
@@ -267,70 +273,68 @@
       }
 
       const spanX = Math.max(1, maxX - minX);
-      centerX = (minX + maxX) * 0.5;
-      centerY = (minY + maxY) * 0.5;
+      const spanY = Math.max(1, maxY - minY);
+      const neighborRadiusSq = Math.pow(step * 1.55, 2);
 
-      // Compute approximate centroids for each of the 7 letters (G-A-T-E-W-A-Y)
-      const letterSums = Array.from({ length: 7 }, () => ({ sx: 0, sy: 0, n: 0 }));
-      for (const pt of sampled) {
-        const nx = (pt.x - minX) / spanX;
-        const li = Math.min(6, Math.max(0, Math.floor(nx * 7)));
-        letterSums[li].sx += pt.x;
-        letterSums[li].sy += pt.y;
-        letterSums[li].n += 1;
-      }
-      const letterCenters = letterSums.map((ls, idx) =>
-        ls.n > 0
-          ? { cx: ls.sx / ls.n, cy: ls.sy / ls.n }
-          : { cx: minX + ((idx + 0.5) / 7) * spanX, cy: centerY },
-      );
-
-      dots = sampled.map((pt, i) => {
+      // Build particles + precompute immediate spatial neighbors so adjacent dots move in liquid harmony
+      dots = rawPts.map((pt) => {
         const normX = (pt.x - minX) / spanX;
-        const letterIdx = Math.min(6, Math.max(0, Math.floor(normX * 7)));
-        const lc = letterCenters[letterIdx];
-
-        const dx = pt.x - centerX;
-        const dy = pt.y - centerY;
-        const dist = Math.hypot(dx, dy) || 1;
-
-        // Deterministic golden-ratio pseudo-random traits so every single dot behaves uniquely
-        const h1 = ((i * 2654435761) >>> 0) / 4294967296;
-        const h2 = (((i + 97) * 2246822519) >>> 0) / 4294967296;
-
-        // Mix frequency bands within EVERY letter so adjacent dots dance to different instruments
-        const freqBand = (letterIdx * 3 + ((i * 13) % 11) + Math.floor(h1 * 6)) % 22;
-        const freedom = pt.isContour ? 1.35 + h1 * 1.45 : 0.45 + h1 * 0.85;
-        const springK = pt.isContour ? 0.052 + h2 * 0.042 : 0.088 + h2 * 0.068;
-        const damping = pt.isContour ? 0.84 + h1 * 0.05 : 0.79 + h1 * 0.05;
+        const normY = (pt.y - minY) / spanY;
+        // Spatially smooth frequency mapping along contour position (no random jumps between neighbors!)
+        const smoothPos =
+          normX * 0.72 + (Math.sin(normX * Math.PI * 3 + normY * Math.PI * 1.6) * 0.5 + 0.5) * 0.28;
+        const spatialBand = Math.min(21, Math.max(0, smoothPos * 21));
 
         return {
           hx: pt.x,
           hy: pt.y,
           x: pt.x,
           y: pt.y,
-          z: 0,
           vx: 0,
           vy: 0,
-          vz: 0,
           scale: 1,
           vScale: 0,
           normX,
-          dirX: dx / dist,
-          dirY: dy / dist,
-          letterIdx,
-          letterCx: lc.cx,
-          letterCy: lc.cy,
-          freqBand,
-          isContour: pt.isContour,
-          freedom,
-          springK,
-          damping,
-          orbitSign: i % 2 === 0 ? 1 : -1,
-          seed: h1 * Math.PI * 20,
-          scatterHold: 0,
+          normY,
+          nx: pt.nx,
+          ny: pt.ny,
+          edgeWeight: pt.edgeWeight,
+          spatialBand,
+          neighbors: [],
         };
       });
+
+      for (let i = 0; i < dots.length; i++) {
+        const di = dots[i];
+        for (let j = i + 1; j < dots.length; j++) {
+          const dj = dots[j];
+          const dx = di.hx - dj.hx;
+          if (Math.abs(dx) > step * 1.6) continue;
+          const dy = di.hy - dj.hy;
+          if (dx * dx + dy * dy <= neighborRadiusSq) {
+            di.neighbors.push(j);
+            dj.neighbors.push(i);
+          }
+        }
+      }
+
+      // Smooth outward normals across immediate contour neighbors so curves breathe without kinks
+      const smoothedNormals = dots.map((d) => {
+        if (d.edgeWeight < 0.2 || d.neighbors.length === 0) return { nx: d.nx, ny: d.ny };
+        let sx = d.nx * 1.5;
+        let sy = d.ny * 1.5;
+        for (const nIdx of d.neighbors) {
+          const nb = dots[nIdx];
+          sx += nb.nx * nb.edgeWeight;
+          sy += nb.ny * nb.edgeWeight;
+        }
+        const len = Math.hypot(sx, sy) || 1;
+        return { nx: sx / len, ny: sy / len };
+      });
+      for (let i = 0; i < dots.length; i++) {
+        dots[i].nx = smoothedNormals[i].nx;
+        dots[i].ny = smoothedNormals[i].ny;
+      }
     };
 
     rebuildDots();
@@ -339,21 +343,14 @@
 
     const bins = new Uint8Array(32);
     const smoothBands = new Float32Array(22);
-    const prevBands = new Float32Array(22);
-    const bandFlux = new Float32Array(22);
 
     let prevBass = 0;
     let avgBass = 0.08;
-    let prevMid = 0;
-    let avgMid = 0.08;
     let kickEnv = 0;
-    let snareEnv = 0;
     let lastKickMs = 0;
-    let lastSnareMs = 0;
-    let beatCount = 0;
-    let showcaseEnergy = 0;
-    let flowTime = 0;
-    let idleTime = 0;
+    let beatPhase = 0;
+    let clickPreviewEnv = 0;
+    let waveTime = 0;
     let rafId = 0;
 
     const tick = () => {
@@ -361,7 +358,7 @@
       const localActive = sound.hasRecentActivity(1400) && sound.getFrequencyBins(bins);
       const pcFresh = nowMs - pcUpdatedAt < 1000 && (pcAudio.playing || pcAudio.energy > 0);
 
-      let totalSpectrum = 0;
+      // Spatially smooth the 22 spectrum bands too so adjacent frequencies blend organically
       for (let i = 0; i < 22; i++) {
         let raw = 0;
         if (pcFresh) {
@@ -371,105 +368,49 @@
           const bIdx = Math.min(bins.length - 1, Math.floor((i / 22) * 18));
           raw = Math.max(raw, (bins[bIdx] / 255) * 0.85);
         }
-        const rate = raw > smoothBands[i] ? 0.58 : 0.16;
-        prevBands[i] = smoothBands[i];
+        const rate = raw > smoothBands[i] ? 0.45 : 0.14;
         smoothBands[i] += (raw - smoothBands[i]) * rate;
-        bandFlux[i] = Math.max(0, smoothBands[i] - prevBands[i]);
-        totalSpectrum += smoothBands[i];
       }
-      const overallEnergy = Math.min(1.2, totalSpectrum / 13.5 + showcaseEnergy * 0.65);
 
       const bassNow =
-        (smoothBands[0] * 1.35 +
-          smoothBands[1] * 1.4 +
-          smoothBands[2] * 1.15 +
-          smoothBands[3] * 0.8) /
-        4.7;
-      const midNow =
-        (smoothBands[5] + smoothBands[7] + smoothBands[9] + smoothBands[11] + smoothBands[12]) *
-        0.2;
-      const highNow =
-        (smoothBands[14] + smoothBands[16] + smoothBands[18] + smoothBands[20] + smoothBands[21]) *
-        0.2;
+        (smoothBands[0] * 1.3 +
+          smoothBands[1] * 1.35 +
+          smoothBands[2] * 1.1 +
+          smoothBands[3] * 0.75) /
+        4.5;
+      const midHighNow =
+        (smoothBands[6] + smoothBands[10] + smoothBands[14] + smoothBands[18]) * 0.25;
 
       const bassDelta = bassNow - prevBass;
       prevBass = bassNow;
       avgBass = avgBass * 0.93 + bassNow * 0.07;
 
-      const midDelta = midNow - prevMid;
-      prevMid = midNow;
-      avgMid = avgMid * 0.93 + midNow * 0.07;
-
-      // 1. Kick Transient Detector (Rotates through 4 choreographed particle behaviors!)
+      // Subtle, crisp kick detector: shifts organic lobe phase around the letter contours
       let firedKick = 0;
-      let kickMode = 0;
       if (manualKickQueue > 0) {
         firedKick = manualKickQueue;
         manualKickQueue = 0;
-        beatCount += 1;
-        kickMode = beatCount % 4;
-        showcaseEnergy = 1.0;
-        waves.push({
-          cx: pointer.x > 0 ? pointer.x : centerX,
-          cy: pointer.y > 0 ? pointer.y : centerY,
-          radius: 6,
-          speed: 11.5,
-          strength: firedKick,
-          width: 64,
-          spin: beatCount % 2 === 0 ? 1 : -1,
-        });
+        clickPreviewEnv = 0.85;
+        beatPhase += 1.35;
       } else if (
         bassDelta > 0.05 &&
-        bassNow > Math.max(0.105, avgBass * 1.13) &&
-        nowMs - lastKickMs > 86
+        bassNow > Math.max(0.10, avgBass * 1.13) &&
+        nowMs - lastKickMs > 92
       ) {
         lastKickMs = nowMs;
-        beatCount += 1;
-        kickMode = beatCount % 4;
-        firedKick = Math.min(1.45, bassDelta * 3.8 + bassNow * 0.65);
-        waves.push({
-          cx: BLEED_X + boxW * (0.15 + ((beatCount * 0.29) % 0.7)),
-          cy: centerY + Math.sin(beatCount * 1.7) * 16,
-          radius: 8,
-          speed: 10.5 + firedKick * 4.5,
-          strength: firedKick,
-          width: 62,
-          spin: beatCount % 2 === 0 ? 1 : -1,
-        });
-      }
-
-      // 2. Snare / Clap Mid-High Transient Detector
-      let firedSnare = 0;
-      if (
-        midDelta > 0.048 &&
-        midNow > Math.max(0.10, avgMid * 1.15) &&
-        nowMs - lastSnareMs > 110
-      ) {
-        lastSnareMs = nowMs;
-        firedSnare = Math.min(1.25, midDelta * 3.4 + highNow * 0.55);
+        firedKick = Math.min(1.15, bassDelta * 3.1 + bassNow * 0.55);
+        // Advance lobe phase so each kick swells slightly different irregular contour sections!
+        beatPhase += 0.95 + firedKick * 0.55;
       }
 
       if (firedKick > 0) {
-        kickEnv = Math.min(1.5, kickEnv + firedKick * 0.9);
+        kickEnv = Math.min(1.2, kickEnv + firedKick * 0.78);
       }
-      if (firedSnare > 0) {
-        snareEnv = Math.min(1.3, snareEnv + firedSnare * 0.85);
-      }
+      kickEnv *= 0.87;
+      clickPreviewEnv *= 0.94;
 
-      kickEnv *= 0.88;
-      snareEnv *= 0.86;
-      showcaseEnergy *= 0.955;
-
-      idleTime += 0.016;
-      flowTime += 0.014 + overallEnergy * 0.052 + kickEnv * 0.035;
-
-      for (let w = waves.length - 1; w >= 0; w--) {
-        waves[w].radius += waves[w].speed;
-        waves[w].strength *= 0.952;
-        if (waves[w].strength < 0.025 || waves[w].radius > logicalW * 1.1) {
-          waves.splice(w, 1);
-        }
-      }
+      const activeLevel = Math.max(bassNow, midHighNow, kickEnv, clickPreviewEnv);
+      waveTime += 0.015 + activeLevel * 0.038;
 
       if (canvasEl && dots.length > 0) {
         const ctx = canvasEl.getContext('2d');
@@ -483,247 +424,118 @@
           const baseInk: [number, number, number] = isDark ? [248, 248, 247] : [11, 11, 12];
           const accentRgb = getAccentRgb(settings.accentColor, isDark);
 
-          const musicAlive =
-            pcFresh ||
-            localActive ||
-            kickEnv > 0.025 ||
-            snareEnv > 0.025 ||
-            showcaseEnergy > 0.03 ||
-            waves.length > 0;
-
-          const airborneSparks: DotParticle[] = [];
-
+          // Pass 1: Individual organic contour target & velocity update
           for (let i = 0; i < dots.length; i++) {
             const d = dots[i];
-            const myBand = smoothBands[d.freqBand];
-            const myFlux = bandFlux[d.freqBand];
 
-            if (d.scatterHold > 0) {
-              d.scatterHold -= 1;
-            }
+            // Interpolate local spectrum smoothly across fractional spatialBand
+            const b0 = Math.floor(d.spatialBand);
+            const b1 = Math.min(21, b0 + 1);
+            const bf = d.spatialBand - b0;
+            const localBand =
+              smoothBands[b0] * (1 - bf) + smoothBands[b1] * bf + clickPreviewEnv * 0.55;
 
-            // A. Individual Kick Choreography (Every dot reacts according to its own role, letter & freedom!)
-            if (firedKick > 0) {
-              const bassAffinity = d.freqBand <= 5 ? 1.45 : d.isContour ? 1.25 : 0.65;
-              const amp = firedKick * d.freedom * bassAffinity;
+            // Evaluate smooth irregular wave lobe at this dot's home contour coordinate
+            const [outwardLobe, tangentGlide] = evaluateOrganicContourLobe(
+              d.hx,
+              d.hy,
+              waveTime,
+              beatPhase,
+            );
 
-              // Vector from this dot's own letter centroid
-              const ldx = d.hx - d.letterCx;
-              const ldy = d.hy - d.letterCy;
-              const ldist = Math.hypot(ldx, ldy) || 1;
-              const lnx = ldx / ldist;
-              const lny = ldy / ldist;
+            // Idle whisper-subtle contour breathing (0.4px) vs Music irregular contour wave (up to ~8.5px on outer edge, <0.8px inside core!)
+            const idleSwell = outwardLobe * 0.45;
+            const musicSwell =
+              outwardLobe * (kickEnv * 6.8 + localBand * 4.4 + bassNow * 2.2);
+            const outwardDist = (idleSwell + musicSwell) * d.edgeWeight;
+            const tangentDist =
+              tangentGlide * (localBand * 2.6 + midHighNow * 1.8) * d.edgeWeight;
 
-              if (kickMode === 0) {
-                // Supernova Curved Spiral Ejection
-                const angle = Math.sin(d.seed) * 0.9 + d.orbitSign * 0.55;
-                const cosA = Math.cos(angle);
-                const sinA = Math.sin(angle);
-                const rx = lnx * cosA - lny * sinA;
-                const ry = lnx * sinA + lny * cosA;
-                d.vx += rx * amp * 4.6;
-                d.vy += ry * amp * 4.6;
-                d.vz += (d.isContour ? 1 : -0.4) * amp * 0.55;
-                if (d.isContour && ((i + beatCount) % 4 === 0)) {
-                  d.scatterHold = 16;
-                }
-              } else if (kickMode === 1) {
-                // Counter-Rotating Letter Vortex Eddies
-                const letterSpin = d.letterIdx % 2 === 0 ? 1 : -1;
-                d.vx += (-lny * letterSpin * 5.2 + lnx * 1.6) * amp;
-                d.vy += (lnx * letterSpin * 5.2 + lny * 1.6) * amp;
-                d.vz += Math.sin(d.seed + beatCount) * amp * 0.6;
-                if (d.isContour) d.scatterHold = 12;
-              } else if (kickMode === 2) {
-                // 3D Depth Ribbon & Fountain Lift
-                const harmonic = Math.sin(d.normX * Math.PI * 3.5 + d.seed * 0.3);
-                d.vx += lnx * amp * 3.1 + Math.cos(d.seed) * amp * 2.2;
-                d.vy += harmonic * amp * 5.4 - (d.isContour ? amp * 2.4 : 0);
-                d.vz += harmonic * amp * 0.85;
-              } else {
-                // Constellation Scatter (Selected subset detaches into a swirling nebula!)
-                const selected = (i * 7 + beatCount * 3) % 5 < 2 || d.isContour;
-                if (selected) {
-                  const burstAngle = d.seed + beatCount * 1.3;
-                  d.vx += Math.cos(burstAngle) * amp * 5.8;
-                  d.vy += Math.sin(burstAngle) * amp * 5.4;
-                  d.vz += 0.75 * amp;
-                  d.scatterHold = 22;
-                } else {
-                  d.vScale += amp * 0.55;
-                }
-              }
-              d.vScale += amp * 0.38;
-            }
+            // Target position stays anchored inside letter cores, while contours ripple harmoniously
+            let targetX = d.hx + d.nx * outwardDist - d.ny * tangentDist;
+            let targetY = d.hy + d.ny * outwardDist + d.nx * tangentDist;
 
-            // B. Snare / Clap Tangential Whip on Mid & Treble Particles
-            if (firedSnare > 0 && (d.freqBand >= 6 || d.isContour)) {
-              const whip = firedSnare * d.freedom * (d.freqBand >= 12 ? 1.35 : 0.85);
-              const tangAngle = d.seed * 1.7 + flowTime * 3;
-              d.vx += Math.cos(tangAngle) * whip * 3.8;
-              d.vy += Math.sin(tangAngle) * whip * 3.8;
-              d.vScale += whip * 0.35;
-            }
-
-            // C. Traveling Swirling Shockwaves
-            for (let w = 0; w < waves.length; w++) {
-              const sw = waves[w];
-              const dx = d.x - sw.cx;
-              const dy = d.y - sw.cy;
-              const dist = Math.hypot(dx, dy) || 1;
-              const diff = Math.abs(dist - sw.radius);
-              if (diff < sw.width) {
-                const env = (1 - diff / sw.width) * sw.strength * (0.55 + d.freedom * 0.55);
-                const nx = dx / dist;
-                const ny = dy / dist;
-                // Radial push + tangential vortex swirl
-                d.vx += (nx * 1.25 - ny * sw.spin * 0.95) * env;
-                d.vy += (ny * 1.25 + nx * sw.spin * 0.95) * env;
-                d.vz += env * 0.22;
-                d.vScale += env * 0.16;
-              }
-            }
-
-            // D. Continuous Individual Curl-Noise Fluid Swimming Driven by Each Dot's Frequency Band!
-            if (musicAlive) {
-              const drive = Math.max(myBand, showcaseEnergy * 0.55) + myFlux * 1.8;
-              if (drive > 0.03) {
-                const [cxVel, cyVel] = sampleCurlField(
-                  d.x + d.seed * 11,
-                  d.y + d.letterIdx * 23,
-                  flowTime + d.freqBand * 0.14,
-                );
-                const swim = drive * d.freedom * (d.scatterHold > 0 ? 2.35 : 1.25);
-                d.vx += cxVel * swim;
-                d.vy += cyVel * swim;
-                d.vz += Math.sin(flowTime * 2.4 + d.seed) * drive * 0.09;
-              }
-
-              // Crisp hi-hat twinkle on high-band particles
-              if (d.freqBand >= 14 && highNow > 0.08) {
-                d.vx += Math.cos(flowTime * 7 + d.seed) * highNow * d.freedom * 0.55;
-                d.vy += Math.sin(flowTime * 7 + d.seed) * highNow * d.freedom * 0.55;
-              }
-            } else {
-              // Poetic individual Lissajous micro-drift at silence so dots breathe independently
-              const driftX = Math.sin(idleTime * 1.1 + d.seed) * 0.035 * d.freedom;
-              const driftY = Math.cos(idleTime * 0.9 + d.seed * 1.3) * 0.035 * d.freedom;
-              d.vx += driftX;
-              d.vy += driftY;
-            }
-
-            // E. Interactive Magnetic Cursor Wake (Swirls & parts dots like stardust in water)
+            // Gentle, soft magnetic ripple when gliding the cursor near the contour
             if (pointer.active) {
-              const pdx = d.x - pointer.x;
-              const pdy = d.y - pointer.y;
+              const pdx = d.hx - pointer.x;
+              const pdy = d.hy - pointer.y;
               const pDistSq = pdx * pdx + pdy * pdy;
-              if (pDistSq < 5200 && pDistSq > 0.1) {
+              if (pDistSq < 3000 && pDistSq > 0.1) {
                 const pDist = Math.sqrt(pDistSq);
-                const influence = Math.pow((72 - pDist) / 72, 1.5);
-                const nx = pdx / pDist;
-                const ny = pdy / pDist;
-                d.vx += nx * influence * 2.1 + pointer.vx * influence * 0.32 - ny * influence * 0.65;
-                d.vy += ny * influence * 2.1 + pointer.vy * influence * 0.32 + nx * influence * 0.65;
-                d.vz += influence * 0.25;
-                d.vScale += influence * 0.14;
+                const push = Math.pow((54.7 - pDist) / 54.7, 1.6) * (2.2 + d.edgeWeight * 4.8);
+                targetX += (pdx / pDist) * push;
+                targetY += (pdy / pDist) * push;
               }
             }
 
-            // F. Elastic Magnetic Return to Letterform (Looser while scattered so dots truly travel!)
-            const activeSpring =
-              d.scatterHold > 0
-                ? d.springK * 0.18
-                : musicAlive
-                  ? d.springK * Math.max(0.34, 1 - myBand * 0.52)
-                  : d.springK * 1.25;
+            d.vx += (targetX - d.x) * 0.19;
+            d.vy += (targetY - d.y) * 0.19;
 
-            d.vx += (d.hx - d.x) * activeSpring;
-            d.vy += (d.hy - d.y) * activeSpring;
-            d.vx *= d.damping;
-            d.vy *= d.damping;
+            // Scale modulation: contour dots swell delicately on active lobes; core dots pulse lightly
+            const targetScale =
+              1 +
+              d.edgeWeight * outwardLobe * (kickEnv * 0.42 + localBand * 0.32) +
+              (1 - d.edgeWeight) * kickEnv * 0.08;
+            d.vScale += (targetScale - d.scale) * 0.22;
+          }
+
+          // Pass 2: Neighbor-Harmony Coupling (Pulls adjacent dots gently together like elastic surface tension!)
+          for (let i = 0; i < dots.length; i++) {
+            const d = dots[i];
+            const nCount = d.neighbors.length;
+            if (nCount > 0 && d.edgeWeight > 0.15) {
+              let avgDx = 0;
+              let avgDy = 0;
+              let avgScale = 0;
+              for (let k = 0; k < nCount; k++) {
+                const nb = dots[d.neighbors[k]];
+                avgDx += nb.x - nb.hx;
+                avgDy += nb.y - nb.hy;
+                avgScale += nb.scale;
+              }
+              avgDx /= nCount;
+              avgDy /= nCount;
+              avgScale /= nCount;
+
+              const curDx = d.x - d.hx;
+              const curDy = d.y - d.hy;
+              // Harmonic surface-tension blend between this dot and its neighbors
+              d.vx += (avgDx - curDx) * 0.14;
+              d.vy += (avgDy - curDy) * 0.14;
+              d.vScale += (avgScale - d.scale) * 0.12;
+            }
+          }
+
+          // Pass 3: Integrate & Render Crisp Circular Dots (GATEWAY always clean & legible!)
+          for (let i = 0; i < dots.length; i++) {
+            const d = dots[i];
+            d.vx *= 0.76;
+            d.vy *= 0.76;
             d.x += d.vx;
             d.y += d.vy;
 
-            d.vz += (0 - d.z) * 0.12;
-            d.vz *= 0.82;
-            d.z = Math.max(-1.1, Math.min(1.4, d.z + d.vz));
-
-            const depthScale = 1 + d.z * 0.34;
-            const targetScale = (1 + myBand * 0.52 + myFlux * 0.9) * depthScale;
-            d.vScale += (targetScale - d.scale) * 0.22;
             d.vScale *= 0.74;
-            d.scale = Math.max(0.42, Math.min(2.45, d.scale + d.vScale));
+            d.scale = Math.max(0.75, Math.min(1.58, d.scale + d.vScale));
 
-            // Render Particle (Sleek velocity-stretched kinetic droplet when flying fast!)
-            const speed = Math.hypot(d.vx, d.vy);
-            const displacement = Math.hypot(d.x - d.hx, d.y - d.hy);
             const r = baseDotR * d.scale;
+            const disp = Math.hypot(d.x - d.hx, d.y - d.hy);
 
-            if (displacement > 10 && d.isContour && airborneSparks.length < 64) {
-              airborneSparks.push(d);
-            }
-
-            const alpha = Math.max(0.28, Math.min(1, 0.94 + d.z * 0.22));
-            const energyMix = Math.min(
-              1,
-              Math.max(0, displacement / 26 + (d.scale - 1.18) * 0.85),
-            );
-
-            if (energyMix > 0.06 && settings.accentColor !== 'graphite') {
-              const cr = Math.round(baseInk[0] + (accentRgb[0] - baseInk[0]) * energyMix);
-              const cg = Math.round(baseInk[1] + (accentRgb[1] - baseInk[1]) * energyMix);
-              const cb = Math.round(baseInk[2] + (accentRgb[2] - baseInk[2]) * energyMix);
-              ctx.fillStyle = `rgba(${cr}, ${cg}, ${cb}, ${alpha.toFixed(3)})`;
+            // Subtle surgical accent tint only on the active outer contour crests
+            const crestMix = Math.min(0.85, Math.max(0, (disp - 2.2) / 7.5) * d.edgeWeight);
+            if (crestMix > 0.05 && settings.accentColor !== 'graphite') {
+              const cr = Math.round(baseInk[0] + (accentRgb[0] - baseInk[0]) * crestMix);
+              const cg = Math.round(baseInk[1] + (accentRgb[1] - baseInk[1]) * crestMix);
+              const cb = Math.round(baseInk[2] + (accentRgb[2] - baseInk[2]) * crestMix);
+              ctx.fillStyle = `rgb(${cr}, ${cg}, ${cb})`;
             } else {
-              ctx.fillStyle = `rgba(${baseInk[0]}, ${baseInk[1]}, ${baseInk[2]}, ${alpha.toFixed(3)})`;
+              ctx.fillStyle = isDark ? '#f8f8f7' : '#0b0b0c';
             }
 
-            if (speed > 1.75) {
-              // Motion-aligned capsule droplet for silky 120fps kinetic trails
-              const tail = Math.min(r * 3.4, speed * 1.35);
-              const ux = d.vx / speed;
-              const uy = d.vy / speed;
-              ctx.strokeStyle = ctx.fillStyle;
-              ctx.lineWidth = r * 1.92;
-              ctx.lineCap = 'round';
-              ctx.beginPath();
-              ctx.moveTo(d.x - ux * tail, d.y - uy * tail);
-              ctx.lineTo(d.x, d.y);
-              ctx.stroke();
-            } else {
-              ctx.beginPath();
-              ctx.arc(d.x, d.y, r, 0, Math.PI * 2);
-              ctx.fill();
-            }
+            ctx.beginPath();
+            ctx.arc(d.x, d.y, r, 0, Math.PI * 2);
+            ctx.fill();
           }
 
-          // Delicate constellation filaments linking nearby airborne spark particles on beat drops
-          if (airborneSparks.length > 2) {
-            ctx.lineWidth = 0.75;
-            for (let a = 0; a < airborneSparks.length; a++) {
-              const pa = airborneSparks[a];
-              for (let b = a + 1; b < airborneSparks.length; b++) {
-                const pb = airborneSparks[b];
-                const dx = pa.x - pb.x;
-                const dy = pa.y - pb.y;
-                const d2 = dx * dx + dy * dy;
-                if (d2 < 960) {
-                  const linkAlpha = (1 - Math.sqrt(d2) / 31) * 0.24;
-                  ctx.strokeStyle =
-                    settings.accentColor !== 'graphite'
-                      ? `rgba(${accentRgb[0]}, ${accentRgb[1]}, ${accentRgb[2]}, ${linkAlpha.toFixed(3)})`
-                      : `rgba(${baseInk[0]}, ${baseInk[1]}, ${baseInk[2]}, ${linkAlpha.toFixed(3)})`;
-                  ctx.beginPath();
-                  ctx.moveTo(pa.x, pa.y);
-                  ctx.lineTo(pb.x, pb.y);
-                  ctx.stroke();
-                }
-              }
-            }
-          }
-
-          pointer.vx *= 0.85;
-          pointer.vy *= 0.85;
           ctx.restore();
         }
       }
@@ -1046,8 +858,8 @@
 
   .dot-wordmark {
     position: absolute;
-    left: -72px;
-    top: -64px;
+    left: -36px;
+    top: -32px;
     display: block;
     pointer-events: none;
   }
